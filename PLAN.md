@@ -147,7 +147,7 @@ Each step is one session on its own `claude/...` branch. Merge a step to `main` 
   - `requireAuth` and `requireAdmin` are tested.
   - `npm run db:reset` re-creates the database and seeds it.
 
-### [ ] Step 3: Design system and layout (web). Can run in parallel with Step 2.
+### [x] Step 3: Design system and layout (web). Can run in parallel with Step 2.
 
 - **Owns:** `apps/web/app/layout.tsx`, the theme and tokens (`app/globals.css`, the Tailwind config), `components/ui/*` (shadcn), `components/site/*` (Header, Footer, ProductCard, PriceTag, EmptyState), `lib/api.ts` (typed fetch client), `lib/format.ts`, and `lib/mock-data.ts` (fixtures shaped like the seed data so the UI can be built before the APIs exist).
 - **Must** follow `.claude/skills/frontend-design/SKILL.md`. Write the design plan (palette, type, layout) into `apps/web/DESIGN.md` first.
@@ -215,3 +215,11 @@ _Sessions add out-of-scope findings here._
   - For 4b: `POST /api/checkout` with an empty cart should return 400. Checking out a cart that holds an owned product should return 409.
   - For 3 and 5a/5b: seed cover images and the store avatar come from `picsum.photos`. `next/image` needs it in `images.remotePatterns`. The seeded store is "Margin Notes", so `lib/mock-data.ts` can match it. The session cookie is `sn_session` (`AUTH_COOKIE_NAME`), httpOnly with SameSite=Lax. Server components must forward it to the API themselves.
   - Prisma refuses `npm run db:reset` when an AI agent runs it, so the Step 2 session could not run it end to end. A human should run it once to confirm it works.
+- **From Step 3, for Steps 5a and 5b:**
+  - The design plan is `apps/web/DESIGN.md`, and `/styleguide` shows every token and component. Build pages from `components/site/*`: lay each page out as stacked `MarginRow`s (the red margin rule), and use `PageHeading`, `EmptyState`, `ProductGrid`/`ProductCard`, `NoteCover` (size `lg` on the product page), `PriceTag` and `StatusBadge` (admin).
+  - `app/page.tsx` is a preview of the home page built from `lib/mock-data.ts`. Step 5a should move it into `app/(store)/page.tsx` and put `Header` and `Footer` in the `(store)` layout.
+  - `Header` is presentational: it takes `storeName`, `user` and `cartCount`. Step 5a loads them (`GET /store`, `GET /auth/me`, `GET /cart`). `AccountMenu` already calls `POST /api/auth/logout`.
+  - `lib/api.ts` only types `health` so far. As Step 2's schemas land in `packages/shared`, add each endpoint to the `api` object with its schema (see the TODOs there). From Server Components, forward the cookie header to authenticated endpoints.
+  - `lib/mock-data.ts` has its own `Mock*` types. Replace them with the shared Product and StoreSettings types once Step 2 merges. It also has `mockOrders` and `mockStats` for Step 5b.
+  - Dark mode: next-themes sets `dark` or `theme-light` on `<html>`. The `.light` and `.dark` classes also force a mode on any wrapper (used by `/styleguide`).
+  - `/styleguide` should probably be hidden or removed in production (Step 6).

@@ -1,130 +1,289 @@
+/*
+ * sellingNotes theme. The design plan (palette, type, layout) is in apps/web/DESIGN.md.
+ * Every colour, font and radius used by the app is defined here and nowhere else.
+ */
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+/*
+ * Dark mode follows the nearest themed ancestor: `.dark` turns it on and `.light` turns it
+ * back off. next-themes puts `dark` (or `theme-light`) on <html>; /styleguide uses
+ * `.light` and `.dark` wrappers to show both modes side by side.
+ */
+@custom-variant dark (&:is(.dark *):not(.light *));
 
 @theme inline {
+  /* shadcn semantic colours, mapped to the palette below */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Named palette colours (DESIGN.md), for the places that mean exactly that thing */
+  --color-page: var(--page);
+  --color-ink: var(--ink);
+  --color-ballpoint: var(--ballpoint);
+  --color-margin: var(--margin);
+  --color-highlighter: var(--highlighter);
+  --color-highlighter-ink: var(--highlighter-ink);
+  --color-rule: var(--rule);
+  --color-sheet: var(--sheet);
+
+  /* Notebook cover colours. Used only by NoteCover; the same in both modes. */
+  --color-cover-ballpoint: #2436b8;
+  --color-cover-margin: #c42b3e;
+  --color-cover-leaf: #1e7b57;
+  --color-cover-turmeric: #d9961c;
+  --color-cover-jamun: #5a3696;
+  --color-cover-slate: #2e3a4f;
+
+  /* Type: one family (Archivo), two widths. See DESIGN.md "Type". */
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+
+  /* Type scale: 1.25 from a 16px base. */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.625rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.5625rem;
+  --text-xl--line-height: 2rem;
+  --text-2xl: 1.953rem;
+  --text-2xl--line-height: 2.25rem;
+  --text-3xl: 2.441rem;
+  --text-3xl--line-height: 2.75rem;
+  --text-display: clamp(2.5rem, 1.6rem + 4.2vw, 5.25rem);
+  --text-display--line-height: 0.95;
+
+  /* Radius follows what the thing is: paper, control, surface. */
+  --radius-paper: 2px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-3xl: 20px;
+  --radius-4xl: 9999px;
+
+  /* The one shadow, tinted with Ink, for popovers and dialogs. */
+  --shadow-lift: 0 12px 32px -12px color-mix(in oklab, var(--ink) 35%, transparent);
+
+  --animate-stack-settle: stack-settle 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+
+  @keyframes stack-settle {
+    from {
+      transform: translate(0, 0);
+      opacity: 0;
+    }
+  }
 }
 
-:root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+:root,
+.light {
+  color-scheme: light;
+
+  /* Palette: light */
+  --page: #f6f8fb;
+  --ink: #141a3a;
+  --ballpoint: #2436b8;
+  --margin: #d63447;
+  --highlighter: #ffe83d;
+  --highlighter-ink: #141a3a;
+  --rule: #d5ddee;
+  --sheet: #ffffff;
+  --muted-ink: #545c80;
+
+  /* shadcn semantic tokens */
+  --background: var(--page);
+  --foreground: var(--ink);
+  --card: var(--sheet);
+  --card-foreground: var(--ink);
+  --popover: var(--sheet);
+  --popover-foreground: var(--ink);
+  --primary: var(--ballpoint);
+  --primary-foreground: #ffffff;
+  --secondary: #e6ebf7;
+  --secondary-foreground: var(--ink);
+  --muted: #eceff7;
+  --muted-foreground: var(--muted-ink);
+  --accent: #e6ebf7;
+  --accent-foreground: var(--ink);
+  --destructive: var(--margin);
+  --border: var(--rule);
+  --input: #c3cde3;
+  --ring: var(--ballpoint);
+  --chart-1: #2436b8;
+  --chart-2: #1e7b57;
+  --chart-3: #d9961c;
+  --chart-4: #5a3696;
+  --chart-5: #c42b3e;
+  --radius: 8px;
+  --sidebar: var(--page);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--ballpoint);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e6ebf7;
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: var(--rule);
+  --sidebar-ring: var(--ballpoint);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  color-scheme: dark;
+
+  /* Palette: dark ("a notebook under a desk lamp") */
+  --page: #0e1430;
+  --ink: #e6eaf5;
+  --ballpoint: #93a3ff;
+  --margin: #ff6f7e;
+  --highlighter: #e9d936;
+  --highlighter-ink: #141a3a;
+  --rule: #26305a;
+  --sheet: #151c3d;
+  --muted-ink: #a2aacb;
+
+  --background: var(--page);
+  --foreground: var(--ink);
+  --card: var(--sheet);
+  --card-foreground: var(--ink);
+  --popover: var(--sheet);
+  --popover-foreground: var(--ink);
+  --primary: var(--ballpoint);
+  --primary-foreground: #0e1430;
+  --secondary: #1d2550;
+  --secondary-foreground: var(--ink);
+  --muted: #182044;
+  --muted-foreground: var(--muted-ink);
+  --accent: #1d2550;
+  --accent-foreground: var(--ink);
+  --destructive: var(--margin);
+  --border: var(--rule);
+  --input: #34407160;
+  --ring: var(--ballpoint);
+  --chart-1: #93a3ff;
+  --chart-2: #4fc79a;
+  --chart-3: #f0b54a;
+  --chart-4: #b597f0;
+  --chart-5: #ff6f7e;
+  --sidebar: var(--page);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--ballpoint);
+  --sidebar-primary-foreground: #0e1430;
+  --sidebar-accent: #1d2550;
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: var(--rule);
+  --sidebar-ring: var(--ballpoint);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
-  body {
-    @apply bg-background text-foreground;
-  }
   html {
     @apply font-sans;
+    font-optical-sizing: auto;
+  }
+  body {
+    @apply bg-background text-foreground;
+    text-rendering: optimizeLegibility;
+  }
+  /* Visible keyboard focus on every link and control that doesn't style its own. */
+  :where(a, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+  ::selection {
+    background: var(--highlighter);
+    color: var(--highlighter-ink);
+  }
+}
+
+@layer utilities {
+  /* Archivo Expanded: the display width. Page titles, store name, cover titles. */
+  .font-display {
+    font-family: var(--font-heading);
+    font-stretch: 125%;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .font-wide {
+    font-family: var(--font-heading);
+    font-stretch: 112%;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  /* Faint ruled lines, one per body line (26px). Used in the hero only. */
+  .ruled {
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent calc(1.625rem - 1px),
+      color-mix(in oklab, var(--rule) 70%, transparent) calc(1.625rem - 1px),
+      color-mix(in oklab, var(--rule) 70%, transparent) 1.625rem
+    );
+  }
+  /* The highlighter swipe behind a price. */
+  .highlight {
+    color: var(--highlighter-ink);
+    background-image: linear-gradient(
+      100deg,
+      transparent 0.15em,
+      var(--highlighter) 0.3em,
+      var(--highlighter) calc(100% - 0.35em),
+      transparent calc(100% - 0.1em)
+    );
+    background-size: 100% 78%;
+    background-position: 0 62%;
+    background-repeat: no-repeat;
+    padding-inline: 0.35em;
+    margin-inline: -0.35em;
+    box-decoration-break: clone;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
