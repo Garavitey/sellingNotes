@@ -1,0 +1,18 @@
+{
+  "name": "@sellingnotes/shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "API contract: zod schemas and inferred types shared by apps/api and apps/web.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

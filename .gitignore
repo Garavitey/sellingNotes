@@ -1,0 +1,23 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.DS_Store
+
+# env (commit .env.example only)
+.env
+.env.*
+!.env.example
+
+# logs
+npm-debug.log*
+
+# sqlite (Step 2)
+*.db
+*.db-journal
+
+# next.js (apps/web)
+.next/
+out/
+next-env.d.ts
+.vercel
