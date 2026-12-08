@@ -17,7 +17,10 @@
     "test": "npm run test --workspaces --if-present",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run typecheck && npm run lint && npm test"
+    "check": "npm run typecheck && npm run lint && npm test",
+    "db:migrate": "npm run db:migrate -w @sellingnotes/api --",
+    "db:seed": "npm run db:seed -w @sellingnotes/api",
+    "db:reset": "npm run db:reset -w @sellingnotes/api"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -1,0 +1,112 @@
+// Data model. See PLAN.md "Data model". Money is integer cents + currency.
+// The connection URL lives in prisma.config.ts (Prisma 7), and the runtime
+// client connects through the better-sqlite3 driver adapter (src/lib/db.ts).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum Role {
+  ADMIN
+  BUYER
+}
+
+enum ProductType {
+  PDF
+}
+
+enum ProductStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum OrderStatus {
+  PAID
+}
+
+model User {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  passwordHash String
+  name         String
+  role         Role       @default(BUYER)
+  createdAt    DateTime   @default(now())
+  cartItems    CartItem[]
+  orders       Order[]
+}
+
+model Product {
+  id            String        @id @default(cuid())
+  slug          String        @unique
+  title         String
+  description   String
+  priceCents    Int
+  currency      String        @default("INR")
+  type          ProductType   @default(PDF)
+  coverImageUrl String?
+  pageCount     Int?
+  status        ProductStatus @default(DRAFT)
+  // Mock file details: no bytes are stored.
+  fileKey       String?
+  fileName      String?
+  fileSizeBytes Int?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  cartItems     CartItem[]
+  orderItems    OrderItem[]
+
+  @@index([status, createdAt])
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  userId    String
+  productId String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+}
+
+model Order {
+  id         String      @id @default(cuid())
+  userId     String
+  totalCents Int
+  currency   String      @default("INR")
+  status     OrderStatus @default(PAID)
+  paymentRef String
+  createdAt  DateTime    @default(now())
+  user       User        @relation(fields: [userId], references: [id])
+  items      OrderItem[]
+
+  @@index([userId])
+}
+
+// Owning an OrderItem is what allows a download.
+model OrderItem {
+  id         String  @id @default(cuid())
+  orderId    String
+  productId  String
+  priceCents Int
+  order      Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  // Restrict: a product someone has bought can't be deleted (unpublish it instead).
+  product    Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+// Single row with id "default".
+model StoreSettings {
+  id        String  @id @default("default")
+  storeName String
+  tagline   String
+  about     String
+  avatarUrl String?
+}

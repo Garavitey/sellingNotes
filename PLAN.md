@@ -136,7 +136,7 @@ Each step is one session on its own `claude/...` branch. Merge a step to `main` 
   - `curl localhost:4000/api/health` returns `{"ok":true}`.
   - `npm run typecheck`, `npm run lint` and `npm test` all pass.
 
-### [ ] Step 2: Contract, database and auth (API). Can run in parallel with Step 3.
+### [x] Step 2: Contract, database and auth (API). Can run in parallel with Step 3.
 
 - **Owns:**
   - In `packages/shared/src/`: every schema in the API contract above.
@@ -209,3 +209,9 @@ _Sessions add out-of-scope findings here._
 - **From Step 1, for Step 3:**
   - Replace the placeholder `apps/web/app/page.tsx` and delete `app/api-status.tsx`, the scaffold's smoke check.
   - Fonts are still the create-next-app defaults (Geist, in `app/layout.tsx`), and the theme is still shadcn's neutral default (`app/globals.css`). Choose both deliberately, following the design skill.
+- **From Step 2:**
+  - The contract is in `packages/shared/src/` (`auth.ts`, `products.ts`, `orders.ts`, `store.ts`, `common.ts`, `errors.ts`). Response bodies are wrapped in objects: `{ user }`, `{ product }`, `{ products }`, `{ store }`, `{ order }`, `{ orders }`, `{ purchases }`, `{ items, totalCents, currency }`, `{ url }`. `DELETE /api/admin/products/:id` returns 204. Public products never include `fileKey`; admin products do.
+  - For 4a: `CreateProductRequest` always creates a `DRAFT`. Changing the title does not change the slug. Publishing a product without a file should return 400 (`VALIDATION_ERROR`). Deleting a product that has been bought hits `onDelete: Restrict` on `OrderItem`; return 409 and suggest unpublishing. Seeded files use `fileKey` `mock/seed/<slug>.pdf`, so keep `mockFileStorage` keys in a similar form.
+  - For 4b: `POST /api/checkout` with an empty cart should return 400. Checking out a cart that holds an owned product should return 409.
+  - For 3 and 5a/5b: seed cover images and the store avatar come from `picsum.photos`. `next/image` needs it in `images.remotePatterns`. The seeded store is "Margin Notes", so `lib/mock-data.ts` can match it. The session cookie is `sn_session` (`AUTH_COOKIE_NAME`), httpOnly with SameSite=Lax. Server components must forward it to the API themselves.
+  - Prisma refuses `npm run db:reset` when an AI agent runs it, so the Step 2 session could not run it end to end. A human should run it once to confirm it works.
