@@ -9,6 +9,7 @@ import {
   UpdateProductRequest,
   UpdateStoreSettingsRequest,
   User,
+  utf8ByteLength,
 } from "./index";
 
 describe("PriceCents", () => {
@@ -40,8 +41,20 @@ describe("RegisterRequest", () => {
     expect(RegisterRequest.safeParse({ ...valid, password: "12345678" }).success).toBe(true);
   });
 
-  it("caps the password at bcrypt's 72-byte limit", () => {
+  it("caps the password at bcrypt's 72-byte limit, counted in bytes", () => {
+    expect(RegisterRequest.safeParse({ ...valid, password: "a".repeat(72) }).success).toBe(true);
     expect(RegisterRequest.safeParse({ ...valid, password: "a".repeat(73) }).success).toBe(false);
+    // "é" is 2 bytes in UTF-8: 36 of them are 72 bytes, 37 are 74 bytes (but only 37 characters).
+    expect(RegisterRequest.safeParse({ ...valid, password: "é".repeat(36) }).success).toBe(true);
+    expect(RegisterRequest.safeParse({ ...valid, password: "é".repeat(37) }).success).toBe(false);
+    // Emoji are 4 bytes: 19 of them (38 UTF-16 code units) are 76 bytes.
+    expect(RegisterRequest.safeParse({ ...valid, password: "🔑".repeat(19) }).success).toBe(false);
+  });
+
+  it("counts UTF-8 bytes", () => {
+    expect(utf8ByteLength("abc")).toBe(3);
+    expect(utf8ByteLength("é")).toBe(2);
+    expect(utf8ByteLength("🔑")).toBe(4);
   });
 
   it("rejects a bad email and an empty name", () => {

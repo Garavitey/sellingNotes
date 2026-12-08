@@ -14,4 +14,9 @@ describe("contract", () => {
     const body = { error: { code: "NOT_FOUND", message: "Route not found" } };
     expect(ApiError.parse(body)).toEqual(body);
   });
+
+  it("only accepts the known error codes", () => {
+    const body = { error: { code: "TEAPOT", message: "I'm a teapot" } };
+    expect(ApiError.safeParse(body).success).toBe(false);
+  });
 });

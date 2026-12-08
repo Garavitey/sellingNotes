@@ -26,6 +26,7 @@ interface HeaderProps {
 export function Header({ storeName, user = null, cartCount = 0, className }: HeaderProps) {
   return (
     <header
+      data-slot="site-header"
       className={cn(
         "sticky top-0 z-40 border-b border-rule bg-background/90 text-foreground backdrop-blur supports-[backdrop-filter]:bg-background/75",
         className,

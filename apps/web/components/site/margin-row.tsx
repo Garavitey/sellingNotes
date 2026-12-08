@@ -26,6 +26,7 @@ export function MarginRow({
 }: MarginRowProps) {
   return (
     <Tag
+      data-slot="margin-row"
       className={cn(
         "mx-auto grid w-full max-w-300 pr-4 pl-3 md:grid-cols-[5.5rem_minmax(0,1fr)] md:px-6 lg:grid-cols-[11rem_minmax(0,1fr)]",
         className,

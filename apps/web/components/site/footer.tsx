@@ -9,7 +9,7 @@ interface FooterProps {
 /** Site footer: store name, where to find your PDFs, and the main links. */
 export function Footer({ storeName, className }: FooterProps) {
   return (
-    <footer className={cn("border-t border-rule bg-background", className)}>
+    <footer data-slot="site-footer" className={cn("border-t border-rule bg-background", className)}>
       <div className="mx-auto grid w-full max-w-300 gap-6 px-4 py-10 text-sm text-muted-foreground md:grid-cols-[1fr_auto] md:px-6">
         <div className="max-w-md space-y-2">
           <p className="font-wide text-base text-foreground">{storeName}</p>

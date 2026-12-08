@@ -21,6 +21,17 @@ describe("formatPrice", () => {
     expect(formatPrice(0)).toBe("Free");
   });
 
+  it("formats amounts just under and over a rupee boundary", () => {
+    expect(formatPrice(99)).toBe("₹0.99");
+    expect(formatPrice(100)).toBe("₹1");
+    expect(formatPrice(100000)).toBe("₹1,000");
+  });
+
+  it("rejects negative amounts", () => {
+    expect(() => formatPrice(-1)).toThrow(RangeError);
+    expect(() => formatPrice(-9900)).toThrow(RangeError);
+  });
+
   it("formats other currencies", () => {
     expect(formatPrice(1999, "USD")).toBe("$19.99");
   });
@@ -44,6 +55,19 @@ describe("formatFileSize", () => {
     expect(formatFileSize(4_404_019)).toBe("4.2 MB");
     expect(formatFileSize(25 * 1024 * 1024)).toBe("25 MB");
     expect(formatFileSize(3 * 1024 ** 3)).toBe("3 GB");
+  });
+
+  it("rounds fractional bytes", () => {
+    expect(formatFileSize(1.4)).toBe("1 byte");
+    expect(formatFileSize(511.6)).toBe("512 bytes");
+    expect(formatFileSize(1023.6)).toBe("1 KB");
+  });
+
+  it("moves to the next unit when rounding reaches 1024", () => {
+    expect(formatFileSize(1024 * 1023.7)).toBe("1 MB");
+    expect(formatFileSize(1024 * 1023.4)).toBe("1023 KB");
+    expect(formatFileSize(1024 ** 2 * 1023.9)).toBe("1 GB");
+    expect(formatFileSize(1024 ** 4)).toBe("1024 GB");
   });
 
   it("rejects negative sizes", () => {

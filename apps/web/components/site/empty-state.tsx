@@ -18,6 +18,7 @@ interface EmptyStateProps {
 export function EmptyState({ icon: Icon, title, description, action, className }: EmptyStateProps) {
   return (
     <div
+      data-slot="empty-state"
       className={cn(
         "flex flex-col items-center rounded-xl border border-dashed border-input px-6 py-12 text-center",
         className,

@@ -51,7 +51,7 @@ describe("request", () => {
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValue(
-        jsonResponse({ error: { code: "ALREADY_OWNED", message: "You already own this." } }, 409),
+        jsonResponse({ error: { code: "CONFLICT", message: "You already own this." } }, 409),
       );
 
     const error = await request("/checkout/buy-now", { baseUrl: BASE, fetch: fetchMock }).catch(
@@ -61,7 +61,7 @@ describe("request", () => {
     expect(error).toBeInstanceOf(ApiRequestError);
     expect(error).toMatchObject({
       status: 409,
-      code: "ALREADY_OWNED",
+      code: "CONFLICT",
       message: "You already own this.",
     });
   });

@@ -21,6 +21,7 @@ interface PriceTagProps {
 export function PriceTag({ priceCents, currency = "INR", size = "md", className }: PriceTagProps) {
   return (
     <data
+      data-slot="price-tag"
       value={(priceCents / 100).toFixed(2)}
       className={cn("highlight inline-block font-wide tabular", SIZES[size], className)}
     >

@@ -21,7 +21,7 @@ export type ValidationIssue = z.infer<typeof ValidationIssue>;
 /** Every API error response has this shape. */
 export const ApiError = z.object({
   error: z.object({
-    code: z.string(),
+    code: ErrorCode,
     message: z.string(),
     issues: z.array(ValidationIssue).optional(),
   }),

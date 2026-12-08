@@ -37,6 +37,7 @@ export function ProductCard({
 }: ProductCardProps) {
   return (
     <Link
+      data-slot="product-card"
       href={`/products/${product.slug}`}
       className={cn("group block rounded-sm outline-offset-8", className)}
     >

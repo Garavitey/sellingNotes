@@ -21,3 +21,6 @@ npm-debug.log*
 out/
 next-env.d.ts
 .vercel
+
+# verify gate output (scripts/verify)
+verify-artifacts/

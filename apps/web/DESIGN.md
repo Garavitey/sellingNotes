@@ -182,5 +182,6 @@ What changed after looking at screenshots of `/` and `/styleguide`, in light and
 - The cover label used the Ink token, which turns light in dark mode and vanished on the white label. Labels are physical objects, so the label text is now a fixed dark ink in both modes.
 - Long titles were cut off on phone-sized covers. Cover titles now size with the cover (container query units), so a 160px cover and a 400px cover both fit five lines.
 - Covers with thin stacks came out larger than covers with thick ones, because each reserved only the space its own stack needed. Every cover now reserves room for the deepest stack, so covers in a grid are the same size and only the stack differs.
+- The page stack under covers nearly vanished in dark mode: its sheet (#151C3D) and edge (Rule, #26305A) were almost the page colour. The stack now has its own tokens, `--stack-sheet` and `--stack-edge`, lighter in dark mode (#2B3570 and #6B77B3, edge contrast above 3:1 with the page). Every colour on a cover (binding, label, label rules) is a token in `globals.css` too.
 - Page edges were too faint in light mode, so they now use the stronger input border colour.
 - The type specimen labels used middle dots (`xl · 25px`), one of the generic tells. They now use commas.

@@ -2,6 +2,7 @@ import { ApiError, AUTH_COOKIE_NAME, AuthResponse, OkResponse } from "@sellingno
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
+import { verifyPassword } from "../src/auth/password";
 import { db } from "../src/lib/db";
 import { createUser, getSessionCookie, resetDb, sessionCookieFor } from "./helpers";
 
@@ -27,6 +28,10 @@ describe("POST /api/auth/register", () => {
 
     const stored = await db.user.findUniqueOrThrow({ where: { email: "asha@example.com" } });
     expect(stored.passwordHash).not.toBe(newBuyer.password);
+    // A real bcrypt hash of the password, not a plain or reversible encoding.
+    expect(stored.passwordHash).toMatch(/^\$2[aby]?\$/);
+    expect(await verifyPassword(newBuyer.password, stored.passwordHash)).toBe(true);
+    expect(await verifyPassword("wrong password", stored.passwordHash)).toBe(false);
   });
 
   it("can't be used to create an admin", async () => {
@@ -59,6 +64,26 @@ describe("POST /api/auth/register", () => {
     expect(error.issues?.map((i) => i.path)).toContain("password");
   });
 
+  it("returns 400 with an email issue for an invalid email", async () => {
+    const res = await request(app)
+      .post("/api/auth/register")
+      .send({ ...newBuyer, email: "not-an-email" });
+
+    expect(res.status).toBe(400);
+    const { error } = ApiError.parse(res.body);
+    expect(error.code).toBe("VALIDATION_ERROR");
+    expect(error.issues?.map((i) => i.path)).toContain("email");
+    expect(await db.user.count()).toBe(0);
+  });
+
+  it("returns 400 for a password over 72 bytes, even if it is under 72 characters", async () => {
+    const res = await request(app)
+      .post("/api/auth/register")
+      .send({ ...newBuyer, password: "é".repeat(37) });
+    expect(res.status).toBe(400);
+    expect(ApiError.parse(res.body).error.issues?.map((i) => i.path)).toContain("password");
+  });
+
   it("returns 400 for malformed JSON", async () => {
     const res = await request(app)
       .post("/api/auth/register")
@@ -79,6 +104,8 @@ describe("POST /api/auth/login", () => {
 
     expect(res.status).toBe(200);
     expect(AuthResponse.parse(res.body).user.id).toBe(user.id);
+    expect(res.body.user).not.toHaveProperty("passwordHash");
+    expect(JSON.stringify(res.body)).not.toContain(user.passwordHash);
     expect(getSessionCookie(res)).toBeDefined();
   });
 
@@ -127,6 +154,9 @@ describe("GET /api/auth/me and POST /api/auth/logout", () => {
     const me = await agent.get("/api/auth/me");
     expect(me.status).toBe(200);
     expect(AuthResponse.parse(me.body).user.email).toBe("asha@example.com");
+    expect(me.body.user).not.toHaveProperty("passwordHash");
+    const stored = await db.user.findUniqueOrThrow({ where: { email: "asha@example.com" } });
+    expect(JSON.stringify(me.body)).not.toContain(stored.passwordHash);
 
     const logout = await agent.post("/api/auth/logout");
     expect(logout.status).toBe(200);

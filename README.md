@@ -23,7 +23,7 @@ npm run dev
 - Web: http://localhost:3000
 - API: http://localhost:4000/api/health
 
-Run `npm run check` to typecheck, lint and test everything. More commands are listed in [CLAUDE.md](./CLAUDE.md#commands).
+Run `npm run check` to typecheck, lint and test everything, and `npm run verify` to check every finished step's acceptance criteria against the real running app. More commands are listed in [CLAUDE.md](./CLAUDE.md#commands).
 
 ## Docs
 

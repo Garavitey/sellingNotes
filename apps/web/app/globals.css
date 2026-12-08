@@ -64,6 +64,16 @@
   --color-cover-turmeric: #d9961c;
   --color-cover-jamun: #5a3696;
   --color-cover-slate: #2e3a4f;
+  /* The parts drawn on every cover: binding strip, name label and its ruled lines. */
+  --color-cover-binding: rgb(0 0 0 / 0.18);
+  --color-cover-binding-edge: rgb(255 255 255 / 0.25);
+  --color-cover-label: #ffffff;
+  --color-cover-label-ink: #141a3a;
+  --color-cover-label-rule: #c9d3ea;
+  --shadow-cover-label: 0 1px 0 rgb(0 0 0 / 0.15);
+  /* The page edges stacked under a cover. These change with the mode (see below). */
+  --color-stack-sheet: var(--stack-sheet);
+  --color-stack-edge: var(--stack-edge);
 
   /* Type: one family (Archivo), two widths. See DESIGN.md "Type". */
   --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
@@ -125,6 +135,10 @@
   --sheet: #ffffff;
   --muted-ink: #545c80;
 
+  /* Page edges under a cover: white paper with a blue-grey edge. */
+  --stack-sheet: #ffffff;
+  --stack-edge: #c3cde3;
+
   /* shadcn semantic tokens */
   --background: var(--page);
   --foreground: var(--ink);
@@ -173,6 +187,13 @@
   --rule: #26305a;
   --sheet: #151c3d;
   --muted-ink: #a2aacb;
+
+  /*
+   * Page edges under a cover. Sheet (#151c3d) is almost the page colour, so the stack gets
+   * its own lighter paper and a clearly visible edge.
+   */
+  --stack-sheet: #2b3570;
+  --stack-edge: #6b77b3;
 
   --background: var(--page);
   --foreground: var(--ink);

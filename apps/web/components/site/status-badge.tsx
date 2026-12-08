@@ -19,6 +19,7 @@ export function StatusBadge({
 }) {
   return (
     <Badge
+      data-status={status}
       variant="outline"
       className={cn(
         "h-6 gap-1.5 px-2.5",

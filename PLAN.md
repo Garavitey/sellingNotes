@@ -119,7 +119,9 @@ If a buyer who isn't logged in clicks **Buy now** or **Add to cart**, they go to
 
 ## Build steps
 
-Each step is one session on its own `claude/...` branch. Merge a step to `main` before you start any step that depends on it. Steps on the same row of the "Parallel" column can run at the same time in separate sessions.
+Each step is one session on its own `claude/...` branch. Merge a step to `main` before you start any step that depends on it.
+
+**A step is done only when its acceptance criteria pass the verify gate** (see "Session workflow" in CLAUDE.md). Each criterion has an ID (`S2-01`, `S4B-03`…) and names its proof: a `verify` check with the same ID in `scripts/verify/<step>.ts`, a named unit test, or both. `npm run verify:<step>` checks every ID listed here against the real running app, and fails if this list and the script disagree. Steps on the same row of the "Parallel" column can run at the same time in separate sessions.
 
 ```
         ┌──▶ 2 (API: contract+DB+auth) ──┬──▶ 4a (product/admin API) ──┐
@@ -142,45 +144,119 @@ Each step is one session on its own `claude/...` branch. Merge a step to `main` 
   - In `packages/shared/src/`: every schema in the API contract above.
   - In `apps/api/`: `prisma/schema.prisma`, the migrations, `prisma/seed.ts`, `src/auth/*`, `src/middleware/*`, `src/lib/db.ts`, `src/lib/errors.ts`, and the auth tests.
 - **Seed data:** the admin user from env variables, store settings, and 6 sample PDF products (4 published, 2 drafts) with believable titles, prices and cover image URLs.
-- **Done when:**
-  - Register, login, logout and me work and are tested.
-  - `requireAuth` and `requireAdmin` are tested.
-  - `npm run db:reset` re-creates the database and seeds it.
+- **Acceptance criteria.** Proven by `npm run verify:step2`, which builds the API, runs it with `NODE_ENV=production` on a fresh verify database and calls it over HTTP. Where a unit test is named, the verify check runs it too.
+  - **S2-01** `GET /api/health` on the built API returns 200 `{ok: true}`. _Proof: verify S2-01._
+  - **S2-02** `POST /auth/register` creates a BUYER (201, email stored lower-case) and sets the session cookie; `GET /auth/me` then returns that user. _Proof: verify S2-02; `apps/api/test/auth.test.ts` › "round-trips register -> me -> logout -> me"._
+  - **S2-03** `POST /auth/logout` returns `{ok: true}` and expires the cookie; `/auth/me` afterwards **must** return 401 `UNAUTHORIZED`. _Proof: verify S2-03._
+  - **S2-04** The `sn_session` cookie is HttpOnly, SameSite=Lax, Path=/ and, in production, Secure. _Proof: verify S2-04._
+  - **S2-05** Register **must not** create an admin: a `role` field in the body is ignored. _Proof: verify S2-05; auth.test.ts › "can't be used to create an admin"._
+  - **S2-06** Registering an existing email, in any case or with spaces, returns 409 `CONFLICT` and sets no cookie. _Proof: verify S2-06._
+  - **S2-07** Login with the right password returns 200 and the cookie, whatever the email's case. _Proof: verify S2-07._
+  - **S2-08** A wrong password and an unknown email both return 401 with the **same** message, and set no cookie. _Proof: verify S2-08._
+  - **S2-09** Bad register input (short password, invalid email, blank name, missing field, non-object body) returns 400 `VALIDATION_ERROR` with an issue for the field, and creates no account. _Proof: verify S2-09; auth.test.ts › "returns 400 with an email issue for an invalid email"._
+  - **S2-10** Malformed JSON returns 400 `VALIDATION_ERROR`; the body **must not** contain a stack trace or parser internals. _Proof: verify S2-10._
+  - **S2-11** Unknown `/api` routes (GET and POST) return a JSON 404 `NOT_FOUND`. _Proof: verify S2-11._
+  - **S2-12** A garbage, empty or re-signed session token returns 401. _Proof: verify S2-12._
+  - **S2-13** The admin seeded from `ADMIN_EMAIL`/`ADMIN_PASSWORD` can log in, and `/auth/me` reports `ADMIN`. _Proof: verify S2-13._
+  - **S2-14** `requireAuth` returns 401 when logged out; `requireAdmin` returns 401 when logged out, 403 for a buyer, 200 for an admin, and uses the role in the database rather than the token. _Proof: verify S2-14 (runs `apps/api/test/middleware.test.ts`; the real app has no admin route until 4a, so requireAuth is also checked live through `/auth/me`)._
+  - **S2-15** Stored passwords are bcrypt hashes (`$2…`) that verify against the password. _Proof: verify S2-15 (reads the verify DB); auth.test.ts › "creates a BUYER, sets an httpOnly cookie and hides the hash"._
+  - **S2-16** The seed creates 1 admin, 6 products (4 `PUBLISHED`, 2 `DRAFT`) with positive integer INR prices, file details (`fileKey`, `fileName`, `fileSizeBytes`, `pageCount`) on every published product, and 1 StoreSettings row. _Proof: verify S2-16; `apps/api/test/seed.test.ts`._
+  - **S2-17** Re-running the seed **must not** overwrite the admin's edits to seeded products or store settings; it only re-creates missing rows. _Proof: verify S2-17 (edits the verify DB, re-runs `npm run db:seed`); seed.test.ts › "does not overwrite the admin's edits…"._
+  - **S2-18** In production the API **must not** start with an unset, placeholder (`change-me` and similar) or shorter-than-32-character `JWT_SECRET`. _Proof: verify S2-18 (starts the built API with each); `apps/api/test/config.test.ts`._
+  - **S2-19** Passwords are capped at bcrypt's 72 **bytes** (UTF-8), not characters: 36×"é" is accepted, 37×"é" returns 400. _Proof: verify S2-19; `packages/shared/src/contract.test.ts` › "caps the password at bcrypt's 72-byte limit, counted in bytes"._
+  - **S2-20** Every error response matches the `ApiError` schema, whose `code` is the `ErrorCode` enum. _Proof: verify S2-20; `packages/shared/src/health.test.ts` › "only accepts the known error codes"._
+  - **S2-21** No response body in the whole run contains `passwordHash` or a bcrypt hash (register, login, me, errors). _Proof: verify S2-21; auth.test.ts checks register, login and me._
 
 ### [x] Step 3: Design system and layout (web). Can run in parallel with Step 2.
 
 - **Owns:** `apps/web/app/layout.tsx`, the theme and tokens (`app/globals.css`, the Tailwind config), `components/ui/*` (shadcn), `components/site/*` (Header, Footer, ProductCard, PriceTag, EmptyState), `lib/api.ts` (typed fetch client), `lib/format.ts`, and `lib/mock-data.ts` (fixtures shaped like the seed data so the UI can be built before the APIs exist).
 - **Must** follow `.claude/skills/frontend-design/SKILL.md`. Write the design plan (palette, type, layout) into `apps/web/DESIGN.md` first.
-- **Done when:**
-  - A `/styleguide` page shows every component in light and dark mode.
-  - Typecheck and lint pass.
+- **Acceptance criteria.** Proven by `npm run verify:step3`, which runs `next build` and `next start` and drives Chromium (Playwright). Screenshots go to `verify-artifacts/step3/`.
+  - **S3-01** `/` returns 200 and shows the store name (h1), tagline and one ProductCard per published mock product, each linking to `/products/<slug>` with its title and formatted price, laid out in `MarginRow`s. _Proof: verify S3-01._
+  - **S3-02** `/styleguide` returns 200 and shows every named component (Header, Footer, MarginRow, PageHeading, ProductCard, PriceTag, NoteCover, EmptyState, StatusBadge in both states, Button, Input, Textarea, Label, Switch, Badge, Table, Skeleton, Separator, ThemeToggle, CartLink, Dialog, DropdownMenu). Each panelled component appears in **both** the light and the dark panel; the dialog and the menu open. _Proof: verify S3-02._
+  - **S3-03** No console errors and no uncaught exceptions on `/` and `/styleguide` (desktop light, desktop dark, iPhone 13). The only exception: 404s from `<Link>` prefetches of routes Steps 5a/5b build (`/library`, `/login`, `/register`, `/cart`, `/checkout`, `/admin`, `/products/*`). _Proof: verify S3-03._
+  - **S3-04** No horizontal overflow on iPhone 13 for `/` and `/styleguide`, in light and dark. _Proof: verify S3-04._
+  - **S3-05** Dark mode follows the system setting; the header switch toggles it, changes the page colours and survives a reload; switching back restores light. _Proof: verify S3-05._
+  - **S3-06** Keyboard focus is visible (outline or ring) on every header link and control, reached with Tab. _Proof: verify S3-06._
+  - **S3-07** With `prefers-reduced-motion: reduce`, the cover "settle" animation **must not** run (control: it runs ≥ 0.3 s without the preference). _Proof: verify S3-07._
+  - **S3-08** The header's "Log in" link (a `<Link>` styled with `buttonVariants`, no `cn`) keeps a visible outline border in both modes; `buttonVariants` merges conflicting classes itself. _Proof: verify S3-08; `apps/web/components/ui/button.test.ts`._
+  - **S3-09** In dark mode the page edges stacked under covers are visible: edge-to-page contrast ≥ 3:1. _Proof: verify S3-09._
+  - **S3-10** `NoteCover` uses no raw colours (hex, `rgb()`, `bg-white`/`bg-black`, colour arbitrary values); every cover and stack colour is a token in `globals.css`, set for both modes. _Proof: `apps/web/components/site/note-cover.test.ts` (run by verify S3-10)._
+  - **S3-11** `formatFileSize` rounds fractional bytes and moves up a unit when rounding reaches 1024 (`1024*1023.7` → "1 MB"); `formatPrice` rejects negative amounts and formats 99 → "₹0.99" and 100000 → "₹1,000". _Proof: `apps/web/lib/format.test.ts` (run by verify S3-11)._
+  - **S3-12** Screenshots of `/` and `/styleguide` on desktop and mobile, in light and dark, are saved for the reviewer. _Proof: verify S3-12._
 
 ### [ ] Step 4a: Product and admin APIs. Needs Step 2. Can run in parallel with 4b, 5a and 5b.
 
 - **Owns:** `apps/api/src/routes/products.ts`, `routes/admin/*`, `src/services/mockFileStorage.ts` (the `save` function only), and their tests.
-- **Done when:**
-  - Every Public and Admin endpoint in the contract works and has tests, including the rules "a product can't be published without a file" and "drafts are hidden from the public".
+- **Acceptance criteria.** To be proven by `npm run verify:step4a` against the built API on a fresh verify database, and by the named tests.
+  - **S4A-01** `GET /api/store` returns the seeded settings (`StoreSettingsResponse`). _Proof: verify S4A-01; `apps/api/test/products.test.ts`._
+  - **S4A-02** `GET /api/products` returns only `PUBLISHED` products, newest first, as `PublicProduct`; drafts **must not** appear, and no item has `fileKey`, `fileName` or `status`. _Proof: verify S4A-02; products.test.ts._
+  - **S4A-03** `GET /api/products/:slug` returns a published product; a draft's slug and an unknown slug both return 404 `NOT_FOUND`. _Proof: verify S4A-03; products.test.ts._
+  - **S4A-04** Every `/api/admin/*` endpoint returns 401 when logged out and 403 `FORBIDDEN` for a buyer, and changes nothing. _Proof: verify S4A-04; `apps/api/test/admin-*.test.ts`._
+  - **S4A-05** `GET /api/admin/products` returns all products, drafts included, with their file details. _Proof: verify S4A-05._
+  - **S4A-06** `POST /api/admin/products` creates a `DRAFT` with a slug made from the title; a second product with the same title gets a different slug. Invalid input (empty title, float or negative price, unknown currency, non-http cover URL) returns 400 `VALIDATION_ERROR`. _Proof: verify S4A-06; admin-products.test.ts._
+  - **S4A-07** `GET /api/admin/products/:id` returns the product; an unknown id returns 404. _Proof: verify S4A-07._
+  - **S4A-08** `PATCH /api/admin/products/:id` changes only the fields sent; changing the title **must not** change the slug; an empty body returns 400; an unknown id returns 404. _Proof: verify S4A-08; admin-products.test.ts._
+  - **S4A-09** Publishing a product that has no file returns 400 `VALIDATION_ERROR` and the product stays `DRAFT` ("can't publish without a file"). _Proof: verify S4A-09; admin-products.test.ts._
+  - **S4A-10** `POST /api/admin/products/:id/file` calls `mockFileStorage.save()` and stores `fileKey` (`mock/…pdf`), `fileName`, `fileSizeBytes` and `pageCount`. A non-PDF name, a size of 0 or over 200 MB returns 400. After attaching, publishing succeeds and the product appears on `GET /api/products`. _Proof: verify S4A-10; admin-products.test.ts; `src/services/mockFileStorage.test.ts`._
+  - **S4A-11** Unpublishing hides the product again: it leaves `/api/products` and `/api/products/:slug` returns 404. _Proof: verify S4A-11._
+  - **S4A-12** `DELETE /api/admin/products/:id` returns 204 and the product is gone; deleting a product someone has bought returns 409 `CONFLICT` (suggesting unpublish) and keeps it. _Proof: verify S4A-12; admin-products.test.ts._
+  - **S4A-13** `GET /api/admin/orders` returns orders, newest first, with their items and the buyer's email (`AdminOrderListResponse`). _Proof: verify S4A-13; admin-orders.test.ts._
+  - **S4A-14** `GET /api/admin/stats` reports product count, published count, order count and revenue in integer cents, matching the database. _Proof: verify S4A-14; admin-stats.test.ts._
+  - **S4A-15** `PATCH /api/admin/store` updates the settings and `GET /api/store` shows the change; an empty body returns 400. _Proof: verify S4A-15; admin-store.test.ts._
+  - **S4A-16** No public or buyer response contains `fileKey` or `passwordHash`. _Proof: verify S4A-16 (scans every response)._
+  - **S4A-17** Every success body parses with its `packages/shared` schema, and every error body with `ApiError`. _Proof: verify S4A-17._
 
 ### [ ] Step 4b: Cart, checkout, purchases and download APIs. Needs Step 2. Can run in parallel with 4a, 5a and 5b.
 
 - **Owns:** `apps/api/src/routes/cart.ts`, `routes/checkout.ts`, `routes/me.ts`, `routes/downloads.ts`, `src/services/mockPaymentProvider.ts`, `src/services/downloads.ts` (calls `mockFileStorage.getDownloadUrl`; if 4a's file isn't merged yet, create the function in its own file), and their tests.
-- **Done when:**
-  - Buy-now, cart checkout, the purchases list and downloads work and are tested.
-  - A repeat purchase returns 409.
-  - Downloading a product the buyer doesn't own returns 403.
+- **Acceptance criteria.** To be proven by `npm run verify:step4b` against the built API on a fresh verify database, and by the named tests.
+  - **S4B-01** Every buyer endpoint (`/cart`, `/cart/items`, `/cart/items/:productId`, `/checkout`, `/checkout/buy-now`, `/me/purchases`, `/downloads/:productId`) returns 401 when logged out. _Proof: verify S4B-01; `apps/api/test/cart.test.ts`, `checkout.test.ts`, `downloads.test.ts`._
+  - **S4B-02** A new buyer's `GET /api/cart` is empty with `totalCents: 0` and `INR`. _Proof: verify S4B-02._
+  - **S4B-03** `POST /api/cart/items` adds a published product; adding it again **must not** duplicate it; the total is the sum of the current prices. _Proof: verify S4B-03; cart.test.ts._
+  - **S4B-04** Adding a draft or unknown product returns 404; a bad body returns 400. _Proof: verify S4B-04; cart.test.ts._
+  - **S4B-05** `DELETE /api/cart/items/:productId` removes the item and returns the updated cart; removing an item that isn't there returns the cart unchanged. _Proof: verify S4B-05._
+  - **S4B-06** `POST /api/checkout` with an empty cart returns 400 `VALIDATION_ERROR` and creates no order. _Proof: verify S4B-06; checkout.test.ts._
+  - **S4B-07** `POST /api/checkout` charges through `mockPaymentProvider.charge()`, creates one `PAID` order with a `paymentRef` and one item per cart product at its current price, and **clears the cart**. _Proof: verify S4B-07; checkout.test.ts._
+  - **S4B-08** `POST /api/checkout/buy-now` buys one product, returns the order and leaves the cart untouched; a draft or unknown product returns 404. _Proof: verify S4B-08; checkout.test.ts._
+  - **S4B-09** A repeat purchase returns 409 `CONFLICT` and creates no order: buy-now of an owned product, and checkout of a cart holding an owned product (the cart is left as it was). _Proof: verify S4B-09; checkout.test.ts._
+  - **S4B-10** `GET /api/me/purchases` lists only this buyer's products with purchase date and order id, newest first; another buyer's purchases **must not** appear. _Proof: verify S4B-10._
+  - **S4B-11** `GET /api/downloads/:productId` returns `{url}` from `mockFileStorage.getDownloadUrl()` for an owned product. _Proof: verify S4B-11; downloads.test.ts._
+  - **S4B-12** Downloading a product the buyer doesn't own returns 403 `FORBIDDEN`, including one another buyer owns; an unknown product returns 404. _Proof: verify S4B-12; downloads.test.ts._
+  - **S4B-13** Orders keep the price paid: a later price change doesn't change past orders, purchases or revenue. _Proof: verify S4B-13._
+  - **S4B-14** Every body parses with its shared schema; products in cart, orders and purchases never include `fileKey`. _Proof: verify S4B-14._
 
 ### [ ] Step 5a: Storefront UI. Needs Step 3. Can run in parallel with 4a, 4b and 5b.
 
 - **Owns:** `apps/web/app/(store)/*`: home, `products/[slug]`, cart, `checkout/success`, library, login, register.
 - Start with `lib/mock-data.ts`. Once 4a and 4b are merged, switch to `lib/api.ts`.
-- **Done when:** a buyer can complete the whole flow through the UI: browse, buy now, open the library and download (mock).
+- **Acceptance criteria.** To be proven by `npm run verify:step5a`, which starts the built API (fresh verify database) and `next start`, and drives Chromium. Screenshots of every page, desktop and mobile, light and dark, go to `verify-artifacts/step5a/`.
+  - **S5A-01** `/` shows the store from `GET /api/store` and every published product from `GET /api/products` (title, price, page count); drafts **must not** appear; `app/(store)` imports nothing from `lib/mock-data.ts`. _Proof: verify S5A-01._
+  - **S5A-02** `/products/[slug]` shows the cover, description, page count, file size, price, **Add to cart** and **Buy now**; a draft's or unknown slug shows the 404 page. _Proof: verify S5A-02._
+  - **S5A-03** A logged-out visitor who clicks **Buy now** or **Add to cart** lands on `/login?next=…` and comes back to the product after logging in. `/cart` and `/library` also send them to `/login?next=…`. _Proof: verify S5A-03._
+  - **S5A-04** Register and log in work through the forms; a wrong password shows an error, and invalid fields show their message next to the field. _Proof: verify S5A-04._
+  - **S5A-05** **Buy now** completes the purchase and lands on `/checkout/success`, which links to the library. _Proof: verify S5A-05._
+  - **S5A-06** `/library` lists the purchased PDF with a **Download** button; clicking it shows a toast or opens the mock URL. _Proof: verify S5A-06._
+  - **S5A-07** On a product the buyer owns, the page shows **Download** instead of **Buy now** and **Add to cart**. _Proof: verify S5A-07._
+  - **S5A-08** Cart flow: adding updates the header count, `/cart` shows line items and the total, remove works, **Checkout** lands on success and the cart is empty afterwards. _Proof: verify S5A-08._
+  - **S5A-09** An empty cart and an empty library show their EmptyState. _Proof: verify S5A-09._
+  - **S5A-10** No console errors on any store page (desktop and iPhone 13). _Proof: verify S5A-10._
+  - **S5A-11** No horizontal overflow on iPhone 13, visible keyboard focus on every interactive element in the header and main flows, and dark mode works on every store page. _Proof: verify S5A-11._
+  - **S5A-12** Pages are built from the Step 3 components (`MarginRow`, `PageHeading`, `ProductGrid`, `PriceTag`, `EmptyState`), not restyled copies. _Proof: verify S5A-12 (data-slot markers) and reviewer._
 
 ### [ ] Step 5b: Admin UI. Needs Step 3. Can run in parallel with 4a, 4b and 5a.
 
 - **Owns:** `apps/web/app/admin/*` and `components/admin/*` (ProductForm, MockPdfPicker, OrdersTable, StatCard).
-- **Done when:**
-  - The admin can create a product, attach a mock PDF, publish it and see it in the products table.
-  - Non-admin users are redirected away from the admin pages.
+- **Acceptance criteria.** To be proven by `npm run verify:step5b` (built API on a fresh verify database, `next start`, Chromium). Screenshots go to `verify-artifacts/step5b/`.
+  - **S5B-01** Every `/admin` page redirects a logged-out visitor to `/login?next=…` and a buyer away (to `/`), without showing admin data. _Proof: verify S5B-01._
+  - **S5B-02** `/admin` shows the stats from `GET /api/admin/stats`. _Proof: verify S5B-02._
+  - **S5B-03** `/admin/products` lists every product, drafts included, with its StatusBadge, price and an edit link. _Proof: verify S5B-03._
+  - **S5B-04** The admin can create a product at `/admin/products/new`; invalid input (empty title, bad price) shows a message next to the field and creates nothing. _Proof: verify S5B-04._
+  - **S5B-05** The mock PDF picker sends only the file's name, size and page count (no file bytes in the request) and then shows the file details. _Proof: verify S5B-05._
+  - **S5B-06** The **Publish** toggle: without a file it shows the API's 400 message and the product stays a draft; with a file it publishes, and the product appears on `/`. _Proof: verify S5B-06._
+  - **S5B-07** Edits save; delete asks for confirmation; deleting a bought product shows the 409 message and keeps it. _Proof: verify S5B-07._
+  - **S5B-08** `/admin/orders` lists orders with buyer email, items and totals; `/admin/settings` saves the store name and the storefront header shows it. _Proof: verify S5B-08._
+  - **S5B-09** No console errors, no horizontal overflow on iPhone 13, visible keyboard focus and working dark mode on every admin page. _Proof: verify S5B-09._
 
 ### [ ] Step 6: Integration and end-to-end tests. Needs 4a, 4b, 5a and 5b.
 
@@ -189,7 +265,13 @@ Each step is one session on its own `claude/...` branch. Merge a step to `main` 
 - Write two Playwright tests:
   1. **Buyer:** register, browse, buy now, open the library, download.
   2. **Admin:** log in, add a PDF, publish it, check that it appears on `/`.
-- **Done when:** both end-to-end tests pass on a freshly seeded database.
+- **Acceptance criteria.** To be proven by `npm run verify:step6`, which seeds a fresh verify database, builds and starts both apps and runs the Playwright suite.
+  - **S6-01** The buyer test passes: register, browse, buy now, open the library, download. _Proof: verify S6-01; `e2e/buyer.spec.ts`._
+  - **S6-02** The admin test passes: log in, add a PDF, attach a file, publish it, see it on `/`. _Proof: verify S6-02; `e2e/admin.spec.ts`._
+  - **S6-03** Both tests pass again on a second run against a freshly re-seeded database (no leftover state, no order dependence). _Proof: verify S6-03._
+  - **S6-04** No app page imports `lib/mock-data.ts`. _Proof: verify S6-04 (searches `apps/web/app`)._
+  - **S6-05** `/styleguide` is not reachable in production (404), or is removed. _Proof: verify S6-05._
+  - **S6-06** `npm run verify` passes for every earlier step on the same commit. _Proof: verify S6-06._
 
 ### Later (not scheduled)
 
@@ -223,3 +305,12 @@ _Sessions add out-of-scope findings here._
   - `lib/mock-data.ts` has its own `Mock*` types. Replace them with the shared Product and StoreSettings types once Step 2 merges. It also has `mockOrders` and `mockStats` for Step 5b.
   - Dark mode: next-themes sets `dark` or `theme-light` on `<html>`. The `.light` and `.dark` classes also force a mode on any wrapper (used by `/styleguide`).
   - `/styleguide` should probably be hidden or removed in production (Step 6).
+- **From the verify-gate session:**
+  - `npm audit` reports a high-severity ReDoS in `effect`, pulled in by `@prisma/config` (the Prisma CLI only, not the runtime path the API uses). The suggested fix downgrades Prisma's major version, so it is deferred. Recheck when Prisma updates.
+  - `formatPrice` throws a RangeError for negative amounts: the contract never allows one, so it would be a bug, and showing "-₹99" is worse than failing loudly. A refund or discount display gets its own formatter.
+  - The seed now uses `update: {}` for products **and** store settings, so a re-seed never undoes the admin's edits. It still resets the admin's password and role from `.env`.
+  - Passwords are limited to 72 UTF-8 bytes (`PASSWORD_MAX_BYTES`); `PASSWORD_MAX_LENGTH` is gone. Login only caps the length at 1024 characters, so an old password still gets a clean 401. Step 5a should show the byte-limit message as is.
+  - `ApiError.code` is now the `ErrorCode` enum, so `lib/api.ts` treats an unknown code as an unexpected response.
+  - `buttonVariants()` now returns merged classes (it runs `cn` itself), so `<Link className={buttonVariants(...)}>` is safe without `cn`.
+  - Site components carry `data-slot` markers (`site-header`, `product-card`, `price-tag`, `note-cover`, …) and `StatusBadge` has `data-status`. The verify scripts select by them, so keep them when refactoring.
+  - Step 1 predates the gate and has no verify script; `npm run verify` skips it. Its "done when" is covered by S2-01 and `npm run check`.

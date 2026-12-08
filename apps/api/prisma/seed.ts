@@ -1,9 +1,14 @@
 // Seeds the admin user, the store settings and 6 sample PDFs (4 published, 2 drafts).
-// Safe to run more than once: every row is upserted.
+// Safe to run more than once: rows that already exist are left as they are, so the admin's
+// edits to the seeded products and store settings survive a re-seed. Only the admin's
+// password and role are reset from ADMIN_EMAIL / ADMIN_PASSWORD.
 // Run with `npm run db:seed` (or `npm run db:reset` for a clean database).
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { hashPassword } from "../src/auth/password";
 import { db } from "../src/lib/db";
 import type { Prisma } from "../src/lib/db";
+import type { PrismaClient } from "../src/generated/prisma/client";
 
 type SeedProduct = Omit<Prisma.ProductCreateInput, "currency" | "type">;
 
@@ -17,7 +22,7 @@ const file = (slug: string, pageCount: number, fileSizeBytes: number) => ({
   pageCount,
 });
 
-const products: SeedProduct[] = [
+export const seedProducts: SeedProduct[] = [
   {
     slug: "dsa-patterns-handbook",
     title: "DSA Patterns Handbook",
@@ -81,15 +86,27 @@ const products: SeedProduct[] = [
   },
 ];
 
-async function main() {
-  const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  const password = process.env.ADMIN_PASSWORD;
+export interface SeedOptions {
+  adminEmail?: string;
+  adminPassword?: string;
+}
+
+/** Seeds `client`. Exported for tests; `npm run db:seed` runs it against the configured DB. */
+export async function seed(
+  client: PrismaClient = db,
+  {
+    adminEmail = process.env.ADMIN_EMAIL,
+    adminPassword = process.env.ADMIN_PASSWORD,
+  }: SeedOptions = {},
+) {
+  const email = adminEmail?.trim().toLowerCase();
+  const password = adminPassword;
   if (!email || !password) {
     throw new Error("Set ADMIN_EMAIL and ADMIN_PASSWORD in the repo-root .env before seeding.");
   }
 
   const passwordHash = await hashPassword(password);
-  await db.user.upsert({
+  await client.user.upsert({
     where: { email },
     update: { passwordHash, role: "ADMIN" },
     create: { email, passwordHash, name: "Store Admin", role: "ADMIN" },
@@ -102,32 +119,45 @@ async function main() {
       "I write the notes I wish I'd had while preparing for interviews: short, visual and focused on the patterns that come up again and again. Every PDF is yours to keep and download any time.",
     avatarUrl: "https://picsum.photos/seed/margin-notes-avatar/200/200",
   };
-  await db.storeSettings.upsert({
+  // `update: {}`: never overwrite settings the admin has edited.
+  await client.storeSettings.upsert({
     where: { id: "default" },
-    update: store,
+    update: {},
     create: { id: "default", ...store },
   });
 
   // Spread creation times so "newest first" has a stable, meaningful order.
   const now = Date.now();
-  for (const [index, product] of products.entries()) {
+  for (const [index, product] of seedProducts.entries()) {
     const createdAt = new Date(now - index * 24 * 60 * 60 * 1000);
-    await db.product.upsert({
+    // `update: {}`: a re-seed only adds missing products and never undoes the admin's edits.
+    await client.product.upsert({
       where: { slug: product.slug },
-      update: { ...product },
+      update: {},
       create: { ...product, createdAt },
     });
   }
 
-  const published = products.filter((p) => p.status === "PUBLISHED").length;
+  const published = seedProducts.filter((p) => p.status === "PUBLISHED").length;
+  return { email, productCount: seedProducts.length, publishedCount: published };
+}
+
+async function main() {
+  const { email, productCount, publishedCount } = await seed();
   console.log(
-    `Seeded admin ${email}, store settings and ${products.length} products (${published} published).`,
+    `Seeded admin ${email}, store settings and ${productCount} products (${publishedCount} published).`,
   );
 }
 
-main()
-  .catch((err: unknown) => {
-    console.error(err);
-    process.exitCode = 1;
-  })
-  .finally(() => db.$disconnect());
+// Run only when executed directly (`tsx prisma/seed.ts`), not when a test imports `seed`.
+const isEntryPoint =
+  process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isEntryPoint) {
+  main()
+    .catch((err: unknown) => {
+      console.error(err);
+      process.exitCode = 1;
+    })
+    .finally(() => db.$disconnect());
+}

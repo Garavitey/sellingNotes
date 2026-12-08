@@ -62,6 +62,7 @@ export function NoteCover({
   return (
     <div
       aria-hidden
+      data-slot="note-cover"
       className={cn("relative", className)}
       // Always reserve room for the deepest stack, so every cover in a grid is the same size.
       style={{ paddingRight: MAX_STACK_DEPTH * dx, paddingBottom: MAX_STACK_DEPTH * dy }}
@@ -71,8 +72,9 @@ export function NoteCover({
       {Array.from({ length: depth }, (_, i) => depth - i).map((n) => (
         <span
           key={n}
+          data-slot="note-cover-sheet"
           className={cn(
-            "absolute top-0 left-0 rounded-paper border border-input bg-sheet dark:border-rule",
+            "absolute top-0 left-0 rounded-paper border border-stack-edge bg-stack-sheet",
             settle && "animate-stack-settle",
           )}
           style={{
@@ -92,19 +94,19 @@ export function NoteCover({
         )}
       >
         {/* Binding: the darker strip down the spine of a long notebook. */}
-        <span className="absolute inset-y-0 left-0 w-[7%] bg-black/18" />
-        <span className="absolute inset-y-0 left-[7%] w-px bg-white/25" />
+        <span className="absolute inset-y-0 left-0 w-[7%] bg-cover-binding" />
+        <span className="absolute inset-y-0 left-[7%] w-px bg-cover-binding-edge" />
 
         {/* The white name label every Indian notebook has. The title is written on it. */}
         <div
           className={cn(
-            "absolute top-[11%] right-[9%] left-[16%] rounded-[2px] bg-white text-highlighter-ink shadow-[0_1px_0_rgb(0_0_0/0.15)]",
+            "absolute top-[11%] right-[9%] left-[16%] rounded-paper bg-cover-label text-cover-label-ink shadow-cover-label",
             s.label,
           )}
         >
           <p className={cn("line-clamp-6 font-display text-balance", s.title)}>{title}</p>
-          <span className="mt-2 block h-px bg-[#c9d3ea]" />
-          <span className="mt-1.5 block h-px bg-[#c9d3ea]" />
+          <span className="mt-2 block h-px bg-cover-label-rule" />
+          <span className="mt-1.5 block h-px bg-cover-label-rule" />
         </div>
 
         {coverImageUrl && <CoverImage src={coverImageUrl} sizes={s.sizes} />}

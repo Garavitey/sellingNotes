@@ -36,6 +36,8 @@ npm run typecheck    # tsc in every workspace (web runs `next typegen` first)
 npm run lint         # eslint in every workspace
 npm test             # vitest in every workspace
 npm run check        # typecheck + lint + test: run before every push
+npm run verify       # the verify gate: every step ticked in PLAN.md, against the real running app
+npm run verify:step2 # one step's acceptance criteria (step2, step3, step4a, step4b, step5a, step5b, step6)
 npm run build        # api -> apps/api/dist (tsup), web -> apps/web/.next
 npm run format       # prettier --write
 npm run db:migrate   # prisma migrate dev: apply migrations; add `-- --name <change>` after editing the schema
@@ -56,7 +58,9 @@ Run a command in one workspace with `-w`, for example `npm test -w @sellingnotes
 - A relative `DATABASE_URL` such as `file:./prisma/dev.db` is resolved against `apps/api` (`src/lib/env.ts`).
 - API tests use `apps/api/prisma/test.db`, which `test/global-setup.ts` recreates on every run. Test files run one at a time and call `resetDb()` from `test/helpers.ts` in `beforeEach`. Use `createUser()` and `sessionCookieFor(user)` to log in without going through `/login`.
 - Prisma refuses `migrate reset` (so `npm run db:reset`) when an AI agent runs it, unless the user consents. An agent should ask, or use `db:migrate` and `db:seed` instead.
-- Linting: the root `eslint.config.mjs` covers api and shared. `apps/web/eslint.config.mjs` has the Next.js rules.
+- `prisma/seed.ts` exports `seed(client, { adminEmail, adminPassword })` for tests and only runs on its own when executed (`npm run db:seed`). It never overwrites existing products or store settings (`update: {}`).
+- In production the API refuses to start unless `JWT_SECRET` is at least 32 characters and not a placeholder such as `change-me` (`resolveJwtSecret` in `src/config.ts`).
+- Linting: the root `eslint.config.mjs` covers api, shared and `scripts/`. `apps/web/eslint.config.mjs` has the Next.js rules.
 - **Next.js is v16.5, with Cache Components on.** It is newer than most training data. Before writing web code, read `apps/web/AGENTS.md` and the docs in `node_modules/next/dist/docs/`. Uncached data fetching in a page must sit inside `<Suspense>`.
 - shadcn/ui uses the `base-nova` style, built on Base UI rather than Radix. Add components with `npx shadcn@latest add <name>`, run from `apps/web`.
 
@@ -76,6 +80,7 @@ Run a command in one workspace with `-w`, for example `npm test -w @sellingnotes
 - **Tests:**
   - API: Vitest + supertest, run against a test SQLite database.
   - Web: Vitest for logic.
+  - Acceptance: `scripts/verify/<step>.ts` checks each PLAN.md criterion against the real built apps (see "Verify gate").
   - End-to-end: Playwright, added in Step 6.
 
 ## Frontend rules
@@ -87,14 +92,25 @@ Run a command in one workspace with `-w`, for example `npm test -w @sellingnotes
 - The site must be responsive down to mobile, show visible keyboard focus, respect reduced motion, and support dark mode.
 - Write copy in plain words from the user's point of view. For example: "Buy now", "Download", "Add PDF".
 
-## Session workflow (parallel sessions)
+## Verify gate
 
-1. Read this file and PLAN.md.
-2. Pick **one** unchecked step in PLAN.md whose dependencies are checked (merged to `main`).
-3. Work on your own `claude/...` branch. Edit only the files that step owns. If you must touch a shared file, keep the change minimal and say so in the PR.
-4. Before finishing:
-   - Run `npm run typecheck && npm run lint && npm test`.
-   - Tick the step in PLAN.md.
-   - Update this file if you added commands or conventions.
-   - Commit and push.
-5. Don't build ahead into other steps. If you notice something out of scope, write it down in PLAN.md under "Notes / follow-ups".
+Unverified work doesn't reach `main`. Every step in PLAN.md has numbered acceptance criteria (`S2-01`, `S4B-03`…), each naming its proof: a verify check with the same ID, a named unit test, or both. `scripts/verify/` proves them against the **real running app**:
+
+- `npm run verify:<step>` runs one step; `npm run verify` runs every step ticked in PLAN.md. Both exit non-zero on any FAIL, and a step whose checks are still a stub (`stubStep` in `scripts/verify/stubs.ts`) fails with "not implemented yet".
+- Each run builds what it needs (`tsup` for the API, `next build` for UI steps), creates a scratch database `apps/api/prisma/verify-<step>.db` (deleted, then `prisma migrate deploy` and `npm run db:seed`; never `migrate reset`, which Prisma blocks for agents), starts `node dist/index.js` with `NODE_ENV=production` and, for UI steps, `next start` on spare ports. It always stops them, even on Ctrl+C.
+- API checks use real HTTP with a cookie jar (`lib/http.ts`). UI checks use Playwright with the pre-installed Chromium (`lib/browser.ts`); never run `playwright install` here. CI runs `npx playwright install --with-deps chromium`.
+- Criteria proven by a unit test call `expectTestsPass(v, workspace, file, [test names])`, which runs that workspace's Vitest suite once and looks the tests up by name. Renaming a test breaks its criterion on purpose.
+- The automatic `PLAN` row fails if PLAN.md and the script list different criterion IDs.
+- Output: a PASS/FAIL table by criterion ID, plus `verify-artifacts/<step>/` with `report.md`, screenshots for UI steps, and the build, server, DB and Vitest logs. `verify-artifacts/` is gitignored; CI uploads it.
+- To write a step's checks: replace its stub with `defineStep({ id, title, implemented: true, criteria, run })` (see `step2.ts` for an API step, `step3.ts` for a UI step) and give every criterion in PLAN.md a `v.check(id, fn)`. Throw (`fail`, `assert`, `assertEqual`) to fail a check; return a short evidence string to pass it.
+- Proving the gate works: break one thing on purpose (for example, return `passwordHash` from `toUser`) and confirm `verify` FAILs with the right criterion ID, then revert.
+
+## Session workflow (the gate)
+
+1. Read this file and PLAN.md. Pick **one** unchecked step whose dependencies are merged to `main`, and work on your own `claude/...` branch. Edit only the files that step owns; if you must touch a shared file, keep the change minimal and say so in your summary.
+2. **Builder:** implement the step **and** its proofs: the unit tests its criteria name, and the `verify:<step>` checks in `scripts/verify/<step>.ts` (replacing the stub). If a criterion turns out to be wrong, change it in PLAN.md and say why; don't quietly drop it.
+3. Before pushing, all of these pass: `npm run check`, `npx prettier --check .` and `npm run verify:<step>` (and `npm run verify` for the steps already merged).
+4. Push your own branch only. **Never merge to `main`**, and don't tick the step's checkbox yourself.
+5. **Reviewer:** an independent session checks out the branch on a clean clone, runs `npm ci`, the three commands above and `npm run verify:<step>`, reads `verify-artifacts/<step>/report.md` and the screenshots, and reviews the tests themselves: do they prove the criterion, including the "must not" cases, or would they pass against broken code? It reports PASS or FAIL per criterion ID.
+6. Only on PASS does the coordinating session merge to `main`, ticking the step's checkbox in PLAN.md as part of the merge (so `npm run verify` starts covering it).
+7. Don't build ahead into other steps. Write out-of-scope findings in PLAN.md under "Notes / follow-ups", and update this file if you add commands or conventions.

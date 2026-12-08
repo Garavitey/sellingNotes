@@ -13,6 +13,7 @@ export function ProductGrid({
 }) {
   return (
     <ul
+      data-slot="product-grid"
       className={cn(
         "grid grid-cols-2 gap-x-5 gap-y-10 sm:grid-cols-3 sm:gap-x-8 xl:grid-cols-4",
         className,
