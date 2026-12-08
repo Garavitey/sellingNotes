@@ -156,6 +156,15 @@ function checkPlanSync(step: StepDefinition) {
   return `${scripted.length} criteria match PLAN.md`;
 }
 
+/** Only the PLAN row, for steps whose checks are still a stub. */
+export function planSyncOnly(step: StepDefinition): { ok: boolean; detail: string } {
+  try {
+    return { ok: true, detail: checkPlanSync(step) };
+  } catch (err) {
+    return { ok: false, detail: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 /** Runs one step: setup, checks, cleanup, table, report. Returns whether it passed. */
 export async function runStep(definition: StepDefinition): Promise<boolean> {
   const step = { ...definition, criteria: [PLAN_SYNC, ...definition.criteria] };

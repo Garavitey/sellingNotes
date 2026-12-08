@@ -1,7 +1,8 @@
 // Seeds the admin user, the store settings and 6 sample PDFs (4 published, 2 drafts).
-// Safe to run more than once: rows that already exist are left as they are, so the admin's
-// edits to the seeded products and store settings survive a re-seed. Only the admin's
-// password and role are reset from ADMIN_EMAIL / ADMIN_PASSWORD.
+// Safe to run more than once. Sample products are only added to a store with no products,
+// and existing store settings are never overwritten, so the admin's edits and deletions
+// survive a re-seed. Only the admin's password and role are reset from ADMIN_EMAIL /
+// ADMIN_PASSWORD.
 // Run with `npm run db:seed` (or `npm run db:reset` for a clean database).
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -126,26 +127,34 @@ export async function seed(
     create: { id: "default", ...store },
   });
 
-  // Spread creation times so "newest first" has a stable, meaningful order.
-  const now = Date.now();
-  for (const [index, product] of seedProducts.entries()) {
-    const createdAt = new Date(now - index * 24 * 60 * 60 * 1000);
-    // `update: {}`: a re-seed only adds missing products and never undoes the admin's edits.
-    await client.product.upsert({
-      where: { slug: product.slug },
-      update: {},
-      create: { ...product, createdAt },
-    });
+  // Sample products go into an empty store only. Once the store has any product, the seed
+  // leaves products alone, so the admin's edits and deletions always stick.
+  // (Owner decision, may be revised: see PLAN.md "Notes / follow-ups".)
+  const createdProducts = (await client.product.count()) === 0;
+  if (createdProducts) {
+    // Spread creation times so "newest first" has a stable, meaningful order.
+    const now = Date.now();
+    for (const [index, product] of seedProducts.entries()) {
+      const createdAt = new Date(now - index * 24 * 60 * 60 * 1000);
+      await client.product.create({ data: { ...product, createdAt } });
+    }
   }
 
   const published = seedProducts.filter((p) => p.status === "PUBLISHED").length;
-  return { email, productCount: seedProducts.length, publishedCount: published };
+  return {
+    email,
+    createdProducts,
+    productCount: createdProducts ? seedProducts.length : 0,
+    publishedCount: createdProducts ? published : 0,
+  };
 }
 
 async function main() {
-  const { email, productCount, publishedCount } = await seed();
+  const { email, createdProducts, productCount, publishedCount } = await seed();
   console.log(
-    `Seeded admin ${email}, store settings and ${productCount} products (${publishedCount} published).`,
+    createdProducts
+      ? `Seeded admin ${email}, store settings and ${productCount} products (${publishedCount} published).`
+      : `Seeded admin ${email}. The store already has products, so none were added.`,
   );
 }
 

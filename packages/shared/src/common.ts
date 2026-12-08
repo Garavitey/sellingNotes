@@ -15,6 +15,19 @@ export type IsoDateTime = z.infer<typeof IsoDateTime>;
 export const PriceCents = z.number().int().nonnegative().max(100_000_000);
 export type PriceCents = z.infer<typeof PriceCents>;
 
+/** The lowest price a product can have: ₹1. Owner decision, may be revised (see PLAN.md). */
+export const MIN_PRODUCT_PRICE_CENTS = 100;
+
+/**
+ * A product's price. Products aren't free for now, so it is at least ₹1 (100 paise).
+ * Totals (cart, orders, revenue) use `PriceCents`, which allows 0 for an empty cart.
+ */
+export const ProductPriceCents = PriceCents.min(
+  MIN_PRODUCT_PRICE_CENTS,
+  "The price must be at least ₹1",
+);
+export type ProductPriceCents = z.infer<typeof ProductPriceCents>;
+
 /** ISO 4217 currency code. Only INR is sold for now; add more here when needed. */
 export const Currency = z.enum(["INR"]);
 export type Currency = z.infer<typeof Currency>;

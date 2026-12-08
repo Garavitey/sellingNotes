@@ -26,7 +26,7 @@ packages/shared  zod schemas + inferred types = the API contract
 
 ## Commands
 
-Run from the repo root. Node 22.12+ is required.
+Run from the repo root. Node 22.13+ is required (the verify scripts use the built-in `node:sqlite`).
 
 ```bash
 npm install          # install all workspaces
@@ -36,7 +36,7 @@ npm run typecheck    # tsc in every workspace (web runs `next typegen` first)
 npm run lint         # eslint in every workspace
 npm test             # vitest in every workspace
 npm run check        # typecheck + lint + test: run before every push
-npm run verify       # the verify gate: every step ticked in PLAN.md, against the real running app
+npm run verify       # the verify gate: every ticked or implemented step, against the real running app
 npm run verify:step2 # one step's acceptance criteria (step2, step3, step4a, step4b, step5a, step5b, step6)
 npm run build        # api -> apps/api/dist (tsup), web -> apps/web/.next
 npm run format       # prettier --write
@@ -96,11 +96,13 @@ Run a command in one workspace with `-w`, for example `npm test -w @sellingnotes
 
 Unverified work doesn't reach `main`. Every step in PLAN.md has numbered acceptance criteria (`S2-01`, `S4B-03`…), each naming its proof: a verify check with the same ID, a named unit test, or both. `scripts/verify/` proves them against the **real running app**:
 
-- `npm run verify:<step>` runs one step; `npm run verify` runs every step ticked in PLAN.md. Both exit non-zero on any FAIL, and a step whose checks are still a stub (`stubStep` in `scripts/verify/stubs.ts`) fails with "not implemented yet".
+- `npm run verify:<step>` runs one step. `npm run verify` (what CI runs) runs every step that is ticked in PLAN.md **or** has implemented checks, so a branch's own step is verified before it is ticked; for the remaining stubs it checks only their `PLAN` row. Both exit non-zero on any FAIL, and a stub (`stubStep` in `scripts/verify/stubs.ts`) that is ticked or named fails with "not implemented yet".
 - Each run builds what it needs (`tsup` for the API, `next build` for UI steps), creates a scratch database `apps/api/prisma/verify-<step>.db` (deleted, then `prisma migrate deploy` and `npm run db:seed`; never `migrate reset`, which Prisma blocks for agents), starts `node dist/index.js` with `NODE_ENV=production` and, for UI steps, `next start` on spare ports. It always stops them, even on Ctrl+C.
 - API checks use real HTTP with a cookie jar (`lib/http.ts`). UI checks use Playwright with the pre-installed Chromium (`lib/browser.ts`); never run `playwright install` here. CI runs `npx playwright install --with-deps chromium`.
-- Criteria proven by a unit test call `expectTestsPass(v, workspace, file, [test names])`, which runs that workspace's Vitest suite once and looks the tests up by name. Renaming a test breaks its criterion on purpose.
-- The automatic `PLAN` row fails if PLAN.md and the script list different criterion IDs.
+- Criteria proven by a unit test call `expectTestsPass(v, workspace, file, [full test names])`, which runs that workspace's Vitest suite once and requires each **exact** full name (`describe > test`) to exist once and pass. Renaming a test breaks its criterion on purpose.
+- The automatic `PLAN` row fails if PLAN.md and the script list different criterion IDs (stubs declare their IDs too).
+- UI steps build the web app with `SHOW_STYLEGUIDE=1`: production builds serve `/styleguide` only with that flag (`styleguideEnabled` in `apps/web/lib/config.ts`). They also start the real API on the verify DB and build with `NEXT_PUBLIC_API_URL` pointing at it.
+- **Who may change which verify script:** each step owns `scripts/verify/<its step>.ts` and its criteria. A later step may change an earlier step's checks or criteria only when its own criteria require it, must keep their intent, never weaken them to pass, and must say so in its summary and in PLAN.md "Notes / follow-ups". Keep `scripts/verify/lib/*` backwards compatible.
 - Output: a PASS/FAIL table by criterion ID, plus `verify-artifacts/<step>/` with `report.md`, screenshots for UI steps, and the build, server, DB and Vitest logs. `verify-artifacts/` is gitignored; CI uploads it.
 - To write a step's checks: replace its stub with `defineStep({ id, title, implemented: true, criteria, run })` (see `step2.ts` for an API step, `step3.ts` for a UI step) and give every criterion in PLAN.md a `v.check(id, fn)`. Throw (`fail`, `assert`, `assertEqual`) to fail a check; return a short evidence string to pass it.
 - Proving the gate works: break one thing on purpose (for example, return `passwordHash` from `toUser`) and confirm `verify` FAILs with the right criterion ID, then revert.

@@ -4,6 +4,7 @@ import {
   CreateProductRequest,
   LoginRequest,
   PriceCents,
+  ProductPriceCents,
   RegisterRequest,
   Slug,
   UpdateProductRequest,
@@ -22,6 +23,16 @@ describe("PriceCents", () => {
     expect(PriceCents.safeParse(499.5).success).toBe(false);
     expect(PriceCents.safeParse(-1).success).toBe(false);
     expect(PriceCents.safeParse("499").success).toBe(false);
+  });
+});
+
+describe("ProductPriceCents", () => {
+  it("is at least ₹1, so products can't be free", () => {
+    expect(ProductPriceCents.safeParse(0).success).toBe(false);
+    expect(ProductPriceCents.safeParse(99).success).toBe(false);
+    expect(ProductPriceCents.parse(100)).toBe(100);
+    expect(CreateProductRequest.safeParse({ title: "N", priceCents: 0 }).success).toBe(false);
+    expect(UpdateProductRequest.safeParse({ priceCents: 50 }).success).toBe(false);
   });
 });
 

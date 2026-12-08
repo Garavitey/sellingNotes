@@ -56,10 +56,17 @@ function removeDb(dbFile: string) {
 }
 
 const builds = new Map<string, Promise<void>>();
+const lastKeyInSlot = new Map<string, string>();
 
-/** Builds a workspace once per verify process, even if several steps need it. */
-function buildOnce(key: string, v: Verifier, build: () => Promise<unknown>) {
+/**
+ * Builds a workspace once per verify process, even if several steps need it.
+ * `slot` names the output folder: a build with a different key in the same slot replaces it
+ * (apps/web/.next holds one build at a time), so it is rebuilt when the key changes.
+ */
+function buildOnce(key: string, v: Verifier, build: () => Promise<unknown>, slot = key) {
   let pending = builds.get(key);
+  if (lastKeyInSlot.get(slot) !== key) pending = undefined;
+  lastKeyInSlot.set(slot, key);
   if (!pending) {
     console.log(`  building ${key} ...`);
     pending = build().then(() => undefined);
@@ -86,14 +93,28 @@ export function buildApi(v: Verifier) {
  * `next build` for apps/web. `NEXT_PUBLIC_API_URL` is inlined at build time, so pass the
  * verify API's URL when the pages call the API.
  */
-export function buildWeb(v: Verifier, apiUrl = "http://127.0.0.1:9") {
-  return buildOnce(`web (${apiUrl})`, v, () =>
-    runOrThrow("npm", ["run", "build", "-w", "@sellingnotes/web"], {
-      cwd: REPO_ROOT,
-      env: { ...process.env, NEXT_PUBLIC_API_URL: apiUrl, NEXT_TELEMETRY_DISABLED: "1" },
-      logFile: v.artifact("build.log"),
-      timeoutMs: 15 * 60_000,
-    }),
+export function buildWeb(
+  v: Verifier,
+  { apiUrl, showStyleguide = false }: { apiUrl: string; showStyleguide?: boolean },
+) {
+  // Each build overwrites apps/web/.next, so key it by everything that changes the output.
+  return buildOnce(
+    `web (${apiUrl}${showStyleguide ? ", styleguide" : ""})`,
+    v,
+    () =>
+      runOrThrow("npm", ["run", "build", "-w", "@sellingnotes/web"], {
+        cwd: REPO_ROOT,
+        env: {
+          ...process.env,
+          NEXT_PUBLIC_API_URL: apiUrl,
+          NEXT_TELEMETRY_DISABLED: "1",
+          // /styleguide is a 404 in production builds unless this is set (apps/web/lib/config.ts).
+          SHOW_STYLEGUIDE: showStyleguide ? "1" : "",
+        },
+        logFile: v.artifact("build.log"),
+        timeoutMs: 15 * 60_000,
+      }),
+    "web",
   );
 }
 
@@ -127,7 +148,10 @@ export async function startApi(v: Verifier, options: ApiOptions): Promise<Server
 }
 
 /** Starts the built web app (`next start`) on a spare port. */
-export async function startWeb(v: Verifier, options: { port?: number; apiUrl?: string } = {}) {
+export async function startWeb(
+  v: Verifier,
+  options: { port?: number; apiUrl?: string; showStyleguide?: boolean } = {},
+) {
   const port = options.port ?? (await freePort());
   const server = await startServer(path.join(BIN, "next"), ["start", "-p", String(port)], {
     name: "Web",
@@ -140,6 +164,7 @@ export async function startWeb(v: Verifier, options: { port?: number; apiUrl?: s
       ...process.env,
       NODE_ENV: "production",
       NEXT_TELEMETRY_DISABLED: "1",
+      SHOW_STYLEGUIDE: options.showStyleguide ? "1" : "",
       ...(options.apiUrl ? { NEXT_PUBLIC_API_URL: options.apiUrl } : {}),
     },
   });
@@ -217,9 +242,9 @@ function vitestReport(v: Verifier, workspaceDir: string): Promise<VitestReport> 
 }
 
 /**
- * Passes if every test in `file` (relative to the workspace) whose full name starts with one of
- * `names` passed, and at least one such test exists. Full names join describe blocks and the
- * test title with " > ".
+ * Passes if each of `names` is the exact full name of a test in `file` (relative to the
+ * workspace) and every one of them passed. Full names join describe blocks and the test title
+ * with " > ". Names must match exactly: renaming or deleting a test breaks its criterion.
  */
 export async function expectTestsPass(
   v: Verifier,
@@ -229,24 +254,23 @@ export async function expectTestsPass(
 ): Promise<string> {
   const report = await vitestReport(v, workspaceDir);
   const absolute = path.join(workspaceDir, file);
+  const relative = path.relative(REPO_ROOT, absolute);
   const suite = report.testResults.find((t) => t.name === absolute);
-  if (!suite) throw new Error(`No test file ${path.relative(REPO_ROOT, absolute)}`);
-  const evidence: string[] = [];
+  if (!suite) throw new Error(`No test file ${relative}`);
+  const fullName = (a: VitestAssertion) => [...a.ancestorTitles, a.title].join(" > ");
   for (const name of names) {
-    const matches = suite.assertionResults.filter((a) =>
-      [...a.ancestorTitles, a.title].join(" > ").startsWith(name),
-    );
-    if (matches.length === 0) {
-      throw new Error(`No test named "${name}" in ${path.relative(REPO_ROOT, absolute)}`);
-    }
-    const failed = matches.filter((m) => m.status !== "passed");
-    if (failed.length > 0) {
-      const first = failed[0]!;
+    const matches = suite.assertionResults.filter((a) => fullName(a) === name);
+    if (matches.length !== 1) {
       throw new Error(
-        `Test failed: ${[...first.ancestorTitles, first.title].join(" > ")}\n${(first.failureMessages?.[0] ?? "").split("\n").slice(0, 4).join("\n")}`,
+        `Expected exactly one test named "${name}" in ${relative}, found ${matches.length}`,
       );
     }
-    evidence.push(`${matches.length} passed: "${name}"`);
+    const [test] = matches;
+    if (test!.status !== "passed") {
+      throw new Error(
+        `Test ${test!.status}: ${name}\n${(test!.failureMessages?.[0] ?? "").split("\n").slice(0, 4).join("\n")}`,
+      );
+    }
   }
-  return `${path.relative(REPO_ROOT, absolute)}: ${evidence.join("; ")}`;
+  return `${relative}: ${names.length} named test${names.length === 1 ? "" : "s"} passed`;
 }

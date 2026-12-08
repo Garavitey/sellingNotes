@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { LibraryIcon, PlusIcon, ShoppingBagIcon } from "lucide-react";
 import { EmptyState } from "@/components/site/empty-state";
 import { Footer } from "@/components/site/footer";
@@ -25,6 +26,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { styleguideEnabled } from "@/lib/config";
 import { formatFileSize, formatPrice } from "@/lib/format";
 import { mockProducts, mockStoreSettings } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
@@ -155,7 +157,7 @@ const TYPE_SCALE = [
   { label: "xs, 12px", className: "text-xs", sample: "Updated 3 Dec 2026" },
 ] as const;
 
-const [dsa, gate, os, dbms, cn_, sysDesign] = mockProducts as [
+const [handbook, systemDesign, dp, graphs, storyBank, contestMath] = mockProducts as [
   (typeof mockProducts)[number],
   (typeof mockProducts)[number],
   (typeof mockProducts)[number],
@@ -165,6 +167,8 @@ const [dsa, gate, os, dbms, cn_, sysDesign] = mockProducts as [
 ];
 
 export default function StyleguidePage() {
+  // Production builds hide it unless built with SHOW_STYLEGUIDE=1 (see lib/config.ts).
+  if (!styleguideEnabled()) notFound();
   const store = mockStoreSettings;
 
   return (
@@ -358,7 +362,7 @@ export default function StyleguidePage() {
           <BothModes>
             {() => (
               <div className="grid grid-cols-2 items-end gap-6 sm:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-4">
-                {[gate, cn_, os, dsa].map((p) => (
+                {[graphs, storyBank, dp, handbook].map((p) => (
                   <div key={p.id}>
                     <NoteCover title={p.title} slug={p.slug} pageCount={p.pageCount} size="sm" />
                     <p className="mt-3 text-xs text-muted-foreground tabular">
@@ -370,7 +374,12 @@ export default function StyleguidePage() {
             )}
           </BothModes>
           <div className="mt-6 max-w-xs">
-            <NoteCover title={dbms.title} slug={dbms.slug} pageCount={dbms.pageCount} size="lg" />
+            <NoteCover
+              title={systemDesign.title}
+              slug={systemDesign.slug}
+              pageCount={systemDesign.pageCount}
+              size="lg"
+            />
             <p className="mt-3 text-xs text-muted-foreground">Large, for the product page.</p>
           </div>
         </Section>
@@ -379,7 +388,7 @@ export default function StyleguidePage() {
           <BothModes>
             {() => (
               <ul className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 xl:grid-cols-2 2xl:grid-cols-3">
-                {[dsa, gate, os].map((p) => (
+                {[handbook, graphs, dp].map((p) => (
                   <li key={p.id}>
                     <ProductCard product={p} />
                   </li>
@@ -428,7 +437,7 @@ export default function StyleguidePage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {[dsa, gate, cn_, sysDesign].map((p) => (
+                    {[handbook, graphs, storyBank, contestMath].map((p) => (
                       <TableRow key={p.id}>
                         <TableCell className="max-w-48 truncate font-medium">{p.title}</TableCell>
                         <TableCell>

@@ -7,7 +7,7 @@
     "apps/*"
   ],
   "engines": {
-    "node": ">=22.12"
+    "node": ">=22.13"
   },
   "scripts": {
     "dev": "concurrently -k -n api,web -c green,blue \"npm run dev -w @sellingnotes/api\" \"npm run dev -w @sellingnotes/web\"",

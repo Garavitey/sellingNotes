@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Currency, HttpUrl, Id, IsoDateTime, PriceCents, Slug } from "./common";
+import { Currency, HttpUrl, Id, IsoDateTime, ProductPriceCents, Slug } from "./common";
 
 /** Product types. Only PDFs for now. */
 export const ProductType = z.enum(["PDF"]);
@@ -22,7 +22,7 @@ export const PublicProduct = z.object({
   slug: Slug,
   title: z.string(),
   description: z.string(),
-  priceCents: PriceCents,
+  priceCents: ProductPriceCents,
   currency: Currency,
   type: ProductType,
   coverImageUrl: z.url().nullable(),
@@ -63,7 +63,7 @@ const ProductDescription = z.string().trim().max(10_000);
 export const CreateProductRequest = z.object({
   title: ProductTitle,
   description: ProductDescription.default(""),
-  priceCents: PriceCents,
+  priceCents: ProductPriceCents,
   currency: Currency.default("INR"),
   type: ProductType.default("PDF"),
   coverImageUrl: HttpUrl.nullable().optional(),
@@ -80,7 +80,7 @@ export const UpdateProductRequest = z
   .object({
     title: ProductTitle,
     description: ProductDescription,
-    priceCents: PriceCents,
+    priceCents: ProductPriceCents,
     currency: Currency,
     coverImageUrl: HttpUrl.nullable(),
     pageCount: PageCount.nullable(),

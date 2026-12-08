@@ -7,7 +7,7 @@ import {
   HealthResponse,
   OkResponse,
 } from "@sellingnotes/shared";
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import path from "node:path";
 import {
   buildApi,
@@ -34,21 +34,36 @@ const criteria = [
   { id: "S2-07", title: "Login with the right password (any email case) returns 200 + cookie" },
   { id: "S2-08", title: "Wrong password and unknown email both return the same 401, no cookie" },
   { id: "S2-09", title: "Bad register input returns 400 VALIDATION_ERROR with field issues" },
-  { id: "S2-10", title: "Malformed JSON returns 400 VALIDATION_ERROR with no stack trace" },
+  { id: "S2-10", title: "Malformed JSON returns exactly the fixed 400 body, no parser details" },
   { id: "S2-11", title: "Unknown /api routes return a JSON 404 NOT_FOUND" },
-  { id: "S2-12", title: "A tampered or garbage session token returns 401" },
+  { id: "S2-12", title: "Garbage, re-signed, other-secret and alg:none tokens return 401" },
   { id: "S2-13", title: "The seeded admin can log in and /me reports role ADMIN" },
   { id: "S2-14", title: "requireAuth/requireAdmin: 401 logged out, 403 buyer, DB role wins" },
   { id: "S2-15", title: "Stored passwords are bcrypt hashes ($2…) that verify" },
-  { id: "S2-16", title: "Seed: 1 admin, 6 products (4 published/2 draft), INR prices, files" },
-  { id: "S2-17", title: "Re-seeding keeps the admin's edits to seeded products and settings" },
+  { id: "S2-16", title: "Seed: 1 admin, 6 products (4 published/2 draft), INR prices ≥ ₹1, files" },
+  {
+    id: "S2-17",
+    title: "Re-seeding keeps the admin's edits and deletions; no samples into a stocked store",
+  },
   { id: "S2-18", title: "Production API refuses a placeholder or short JWT_SECRET" },
   { id: "S2-19", title: "Passwords are capped at 72 bytes (UTF-8), not 72 characters" },
   { id: "S2-20", title: "Every error body matches ApiError, with code from the ErrorCode enum" },
   { id: "S2-21", title: "No response in the run contains passwordHash or a bcrypt hash" },
 ];
 
+/** The fixed message for a body that isn't valid JSON (apps/api/src/lib/errors.ts). */
+const MALFORMED_JSON_MESSAGE = "The request body is not valid JSON";
+
 const BCRYPT = /\$2[aby]?\$\d\d\$[./A-Za-z0-9]{53}/;
+
+const b64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+
+/** A JWT for forged-token checks. With no key it is an unsigned `alg: none` token. */
+function signJwt(header: object, claims: object, key?: Buffer) {
+  const body = `${b64url(header)}.${b64url(claims)}`;
+  if (!key) return `${body}.`;
+  return `${body}.${createHmac("sha256", key).update(body).digest("base64url")}`;
+}
 
 function sessionCookie(res: HttpResponse) {
   const raw = res.setCookies.find((c) => c.startsWith(`${AUTH_COOKIE_NAME}=`));
@@ -228,11 +243,25 @@ export default defineStep({
         body: '{"email": "a@b.co", "password": ',
         headers: { "content-type": "application/json" },
       });
-      const error = expectError(res, 400, "VALIDATION_ERROR");
-      for (const leak of [/\n\s+at /, /SyntaxError/, /node_modules/, /stack/i, /body-parser/]) {
-        assert(!leak.test(res.text), `body leaks internals (${leak}): ${res.text.slice(0, 200)}`);
+      expectError(res, 400, "VALIDATION_ERROR");
+      // The whole body is fixed: nothing from the parser may reach the client.
+      const expected = {
+        error: { code: "VALIDATION_ERROR", message: MALFORMED_JSON_MESSAGE },
+      };
+      assertEqual(JSON.stringify(res.json), JSON.stringify(expected), "malformed-JSON body");
+      const rest = res.text.replace(MALFORMED_JSON_MESSAGE, "");
+      for (const leak of [
+        /JSON/,
+        /position \d+/,
+        /Unexpected (token|end)/i,
+        /\n\s+at /,
+        /SyntaxError/,
+        /node_modules/,
+        /stack/i,
+      ]) {
+        assert(!leak.test(rest), `body leaks parser details (${leak}): ${res.text.slice(0, 200)}`);
       }
-      return `${describe(res)} "${error.message}"`;
+      return `${describe(res)} ${res.text}`;
     });
 
     await v.check("S2-11", async () => {
@@ -249,10 +278,16 @@ export default defineStep({
       const good = sessionCookie(loginResponse!)!.value;
       const [header, payload] = good.split(".");
       const tampered = `${header}.${payload}.${randomBytes(32).toString("base64url")}`;
+      const userId = String(JSON.parse(Buffer.from(payload!, "base64url").toString()).sub);
+      const claims = { sub: userId, role: "ADMIN", exp: Math.floor(Date.now() / 1000) + 3600 };
+      const otherSecret = signJwt({ alg: "HS256", typ: "JWT" }, claims, randomBytes(32));
+      const unsigned = signJwt({ alg: "none", typ: "JWT" }, claims);
       for (const [label, token] of [
         ["garbage", "not.a.jwt"],
         ["bad signature", tampered],
         ["empty", ""],
+        ["signed with another secret", otherSecret],
+        ["alg none, claiming ADMIN", unsigned],
       ] as const) {
         const res = await http().request("GET", "/api/auth/me", {
           headers: { cookie: `${AUTH_COOKIE_NAME}=${token}` },
@@ -279,8 +314,8 @@ export default defineStep({
       // The real app has no admin route until Step 4a, so requireAdmin is proven by the
       // middleware tests; requireAuth is also proven live through /api/auth/me above (S2-03).
       const evidence = await expectTestsPass(v, API_DIR, "test/middleware.test.ts", [
-        "requireAuth > returns 401",
-        "requireAuth > lets a logged-in buyer through",
+        "requireAuth > returns 401 with the error shape when not logged in",
+        "requireAuth > lets a logged-in buyer through and sets req.user",
         "requireAdmin > returns 401 when not logged in",
         "requireAdmin > returns 403 for a buyer",
         "requireAdmin > uses the role in the database, not the one in the token",
@@ -320,8 +355,8 @@ export default defineStep({
       for (const p of products) {
         const price = p.priceCents;
         assert(
-          typeof price === "number" && Number.isInteger(price) && price > 0,
-          `${String(p.slug)}: priceCents ${String(price)} is not a positive integer`,
+          typeof price === "number" && Number.isInteger(price) && price >= 100,
+          `${String(p.slug)}: priceCents ${String(price)} is not an integer of at least 100`,
         );
         assertEqual(p.currency, "INR", `${String(p.slug)} currency`);
       }
@@ -335,7 +370,10 @@ export default defineStep({
       }
       const settings = sqlite.all("SELECT storeName FROM StoreSettings");
       assertEqual(settings.length, 1, "StoreSettings rows");
-      return `1 admin, 6 products (4 PUBLISHED with files, 2 DRAFT), INR integer prices, store "${String(settings[0]!.storeName)}"`;
+      const tests = await expectTestsPass(v, API_DIR, "test/seed.test.ts", [
+        "seed > creates 1 admin, the store settings and 6 products (4 published, 2 drafts)",
+      ]);
+      return `1 admin, 6 products (4 PUBLISHED with files, 2 DRAFT), INR integer prices ≥ 100, store "${String(settings[0]!.storeName)}"; ${tests}`;
     });
 
     await v.check("S2-17", async () => {
@@ -353,10 +391,11 @@ export default defineStep({
       assertEqual(p?.status, "DRAFT", "edited status after re-seed");
       const [s] = sqlite.all("SELECT storeName FROM StoreSettings");
       assertEqual(s?.storeName, "Renamed Store", "edited store name after re-seed");
+      assertEqual(sqlite.all("SELECT id FROM Product").length, 5, "products after re-seed");
       assertEqual(
-        sqlite.all("SELECT id FROM Product").length,
-        6,
-        "deleted seed product is re-created",
+        sqlite.all("SELECT id FROM Product WHERE slug = 'graph-algorithms-cheat-sheet'").length,
+        0,
+        "the deleted sample product must stay deleted",
       );
       // The admin can still log in with the seeded password afterwards.
       const login = await http().post("/api/auth/login", {
@@ -364,7 +403,12 @@ export default defineStep({
         password: VERIFY_ADMIN.password,
       });
       assertEqual(login.status, 200, "admin login after re-seed");
-      return "`npm run db:seed` re-run: edited product and store name kept, deleted product re-created";
+      const tests = await expectTestsPass(v, API_DIR, "test/seed.test.ts", [
+        "seed > does not overwrite the admin's edits to seeded products or store settings when re-run",
+        "seed > does not bring back a seeded product the admin deleted",
+        "seed > adds no sample products to a store that already has its own",
+      ]);
+      return `\`npm run db:seed\` re-run: edited product and store name kept, deleted product stays deleted; ${tests}`;
     });
 
     await v.check("S2-18", async () => {
@@ -399,7 +443,10 @@ export default defineStep({
         }
       }
       const tests = await expectTestsPass(v, API_DIR, "test/config.test.ts", [
-        "resolveJwtSecret in production",
+        "resolveJwtSecret in production > requires a secret",
+        "resolveJwtSecret in production > rejects placeholders such as change-me, whatever their length",
+        "resolveJwtSecret in production > rejects a secret shorter than 32 characters",
+        "resolveJwtSecret in production > accepts a long random secret",
       ]);
       return `${out.join(", ")}; ${tests}`;
     });

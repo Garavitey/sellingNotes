@@ -24,7 +24,7 @@ describe("seed", () => {
     expect(products.filter((p) => p.status === "PUBLISHED")).toHaveLength(4);
     expect(products.filter((p) => p.status === "DRAFT")).toHaveLength(2);
     for (const p of products) {
-      expect(Number.isInteger(p.priceCents) && p.priceCents > 0).toBe(true);
+      expect(Number.isInteger(p.priceCents) && p.priceCents >= 100).toBe(true);
       expect(p.currency).toBe("INR");
     }
     for (const p of products.filter((p) => p.status === "PUBLISHED")) {
@@ -56,13 +56,25 @@ describe("seed", () => {
       "My Store",
     );
     expect(await db.product.count()).toBe(6);
+    expect(await db.user.count()).toBe(1);
   });
 
-  it("re-creates a seeded product the admin deleted", async () => {
+  it("does not bring back a seeded product the admin deleted", async () => {
     await seed(db, admin);
-    await db.product.delete({ where: { slug: seedProducts[1]!.slug } });
+    const slug = seedProducts[1]!.slug;
+    await db.product.delete({ where: { slug } });
     await seed(db, admin);
-    expect(await db.product.count()).toBe(6);
+    expect(await db.product.count()).toBe(5);
+    expect(await db.product.findUnique({ where: { slug } })).toBeNull();
+  });
+
+  it("adds no sample products to a store that already has its own", async () => {
+    await db.product.create({
+      data: { slug: "my-own-notes", title: "My own notes", description: "", priceCents: 9900 },
+    });
+    const result = await seed(db, admin);
+    expect(result.createdProducts).toBe(false);
+    expect(await db.product.count()).toBe(1);
   });
 
   it("refuses to run without admin credentials", async () => {
