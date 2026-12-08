@@ -147,7 +147,7 @@ Each step is one session on its own `claude/...` branch. Merge a step to `main` 
   - `requireAuth` and `requireAdmin` are tested.
   - `npm run db:reset` re-creates the database and seeds it.
 
-### [ ] Step 3: Design system and layout (web). Can run in parallel with Step 2.
+### [x] Step 3: Design system and layout (web). Can run in parallel with Step 2.
 
 - **Owns:** `apps/web/app/layout.tsx`, the theme and tokens (`app/globals.css`, the Tailwind config), `components/ui/*` (shadcn), `components/site/*` (Header, Footer, ProductCard, PriceTag, EmptyState), `lib/api.ts` (typed fetch client), `lib/format.ts`, and `lib/mock-data.ts` (fixtures shaped like the seed data so the UI can be built before the APIs exist).
 - **Must** follow `.claude/skills/frontend-design/SKILL.md`. Write the design plan (palette, type, layout) into `apps/web/DESIGN.md` first.
@@ -209,3 +209,11 @@ _Sessions add out-of-scope findings here._
 - **From Step 1, for Step 3:**
   - Replace the placeholder `apps/web/app/page.tsx` and delete `app/api-status.tsx`, the scaffold's smoke check.
   - Fonts are still the create-next-app defaults (Geist, in `app/layout.tsx`), and the theme is still shadcn's neutral default (`app/globals.css`). Choose both deliberately, following the design skill.
+- **From Step 3, for Steps 5a and 5b:**
+  - The design plan is `apps/web/DESIGN.md`, and `/styleguide` shows every token and component. Build pages from `components/site/*`: lay each page out as stacked `MarginRow`s (the red margin rule), and use `PageHeading`, `EmptyState`, `ProductGrid`/`ProductCard`, `NoteCover` (size `lg` on the product page), `PriceTag` and `StatusBadge` (admin).
+  - `app/page.tsx` is a preview of the home page built from `lib/mock-data.ts`. Step 5a should move it into `app/(store)/page.tsx` and put `Header` and `Footer` in the `(store)` layout.
+  - `Header` is presentational: it takes `storeName`, `user` and `cartCount`. Step 5a loads them (`GET /store`, `GET /auth/me`, `GET /cart`). `AccountMenu` already calls `POST /api/auth/logout`.
+  - `lib/api.ts` only types `health` so far. As Step 2's schemas land in `packages/shared`, add each endpoint to the `api` object with its schema (see the TODOs there). From Server Components, forward the cookie header to authenticated endpoints.
+  - `lib/mock-data.ts` has its own `Mock*` types. Replace them with the shared Product and StoreSettings types once Step 2 merges. It also has `mockOrders` and `mockStats` for Step 5b.
+  - Dark mode: next-themes sets `dark` or `theme-light` on `<html>`. The `.light` and `.dark` classes also force a mode on any wrapper (used by `/styleguide`).
+  - `/styleguide` should probably be hidden or removed in production (Step 6).

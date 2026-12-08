@@ -70,6 +70,8 @@ Run a command in one workspace with `-w`, for example `npm test -w @sellingnotes
 
 - **Before any UI work**, read and follow the design skill in `.claude/skills/frontend-design/SKILL.md`. The site must look distinctive and modern, not like a generic template.
 - Use Tailwind + shadcn/ui. Keep design tokens (colours, fonts, radius) in one theme file, set up in Step 3. Reuse the components from Step 3 rather than restyling things one by one.
+- The design plan is `apps/web/DESIGN.md`. Tokens are in `apps/web/app/globals.css`, and `/styleguide` shows every component in light and dark mode. Use the named colours (`bg-page`, `text-ink`, `border-rule`, `border-margin`…) or the shadcn semantic ones, never raw hex. Use `font-display` for page titles and `tabular` for figures. Only `PriceTag` gets the highlighter.
+- Lay pages out with `MarginRow` (`components/site/margin-row.tsx`), which draws the red margin rule.
 - The site must be responsive down to mobile, show visible keyboard focus, respect reduced motion, and support dark mode.
 - Write copy in plain words from the user's point of view. For example: "Buy now", "Download", "Add PDF".
 
